@@ -58,7 +58,36 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc)}
 .step.on{background:var(--acc);border-color:var(--acc)}
 .step.now{box-shadow:0 0 0 2px #fff inset}
 .hint{color:var(--mut);font-size:12.5px;margin:0 0 10px}
+[hidden]{display:none!important}
 a.btn{color:inherit;text-decoration:none}
+.lab{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:12.5px}
+.sc{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.scl{flex:1;min-width:260px}
+.scr{flex:none;width:360px;max-width:100%;display:flex;flex-direction:column;gap:12px}
+.scr .ytbox{width:100%}
+.scr .pctl{min-width:0}
+.sh-t,.sh-a{display:block;width:100%;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 8px;margin-left:-8px;width:calc(100% + 8px)}
+.sh-t{font-size:28px;font-weight:700;line-height:1.2}
+.sh-a{font-size:18px;color:#b5b5b5;margin-top:2px}
+.sh-t:hover,.sh-a:hover,.sh-t:focus,.sh-a:focus{background:#0a0a0a;border-color:#2a2a2a}
+.tkstep{border-top:1px solid var(--line);padding:14px 0 6px;margin-top:6px}
+.tks2{display:flex;gap:12px;align-items:baseline;margin-bottom:10px}
+.tks2 span{color:var(--mut);font-size:12.5px}
+.namebox{background:#0a0a0a;border:1px solid #2a2a2a;border-radius:8px;padding:7px 12px;font-weight:600;user-select:all;max-width:100%;overflow-wrap:anywhere}
+.tkadv{border-top:1px solid var(--line);padding:12px 0 4px;margin-top:6px;color:#bbb}
+.tkadv summary{cursor:pointer}
+.lbar{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);width:min(580px,calc(100vw - 24px));background:#0d0d0d;border:1px solid #3a3a3a;border-radius:14px;padding:12px 14px;z-index:35;box-shadow:0 10px 40px #000}
+.lbar[hidden]{display:none}
+.lbar.err{border-color:#8a3b2a}
+.lb-top{display:flex;align-items:center;gap:10px}
+.lb-top .sp{flex:1}
+.lb-top .dot{width:10px;height:10px;border-radius:50%;background:var(--acc);animation:pulse 1.2s infinite;flex:none}
+.lbar.err .dot{background:#e5533a;animation:none}
+@keyframes pulse{50%{opacity:.25}}
+.lb-msg{margin-top:6px;color:#cfcfcf;font-size:13.5px}
+.lb-meter{margin-top:10px;height:8px;background:#1a1a1a;border-radius:6px;overflow:hidden}
+.lb-meter[hidden]{display:none}
+.lb-meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#19d3a2,#ffe14d);transition:width .08s}
 .hint a,.tk a,.mbox a{color:#8ab4ff}
 .plr{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
 .ytbox{width:360px;max-width:100%;aspect-ratio:16/9;background:#000;border:1px solid #1b1b1b;border-radius:10px;overflow:hidden;flex:none}
@@ -149,6 +178,11 @@ iframe.yt{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;margin-top:12
 </header>
 <main id="board" class="board"></main>
 <div id="detail" class="detail" hidden></div>
+<div id="lbar" class="lbar" hidden role="status" aria-live="polite">
+  <div class="lb-top"><span class="dot"></span><b id="lbTitle"></b><span class="sp"></span><button id="lbPlay" hidden>▶ Play song</button><button id="lbCancel">Cancel</button></div>
+  <div id="lbMsg" class="lb-msg"></div>
+  <div id="lbMeter" class="lb-meter" hidden><i id="lbLvl"></i></div>
+</div>
 <div id="toast"></div>
 
 <script>
@@ -469,13 +503,40 @@ function openSong(id){
   d.innerHTML=`
   <div class="dtop">
     <button id="back">← Board</button>
-    <input class="t" id="ttl" placeholder="Song title" value="${esc(s.title)}">
-    <input id="art" placeholder="Artist" value="${esc(s.artist)}" style="width:min(220px,30vw)">
     <select id="stat">${optList(COLS.map(c=>[c.id,c.name]),s.status)}</select>
     <div class="sp"></div>
     <button id="del" title="Delete this song">Delete</button>
   </div>
   <div class="wrap">
+    <section class="panel songcard">
+      <div class="sc">
+        <div class="scl">
+          <input class="sh-t" id="ttl" placeholder="Song title" value="${esc(s.title)}" aria-label="Song title">
+          <input class="sh-a" id="art" placeholder="Artist" value="${esc(s.artist)}" aria-label="Artist">
+          <div class="row" style="margin-top:14px">
+            <button id="cpName" title="Copy “Artist - Title” so you can paste it into any search">Copy artist &amp; title</button>
+            <span class="tag" id="chipB"></span><span class="tag" id="chipK"></span>
+          </div>
+        </div>
+        <div class="scr">
+          <div class="ytbox" id="ytbox"></div>
+          <div class="pctl">
+            <div class="row"><button id="pPlay" class="btn big" aria-label="Play or pause">▶</button><span id="pTime" class="ptime">0:00 / 0:00</span><span id="pinfo" class="ptime"></span></div>
+            <input id="pSeek" type="range" min="0" max="1000" value="0" aria-label="Seek" style="width:100%">
+            <div class="row">
+              <label class="bpm"><span>Speed</span><select id="pRate">${[.5,.75,1,1.25].map(r=>`<option value="${r}"${r===1?' selected':''}>${r}×</option>`).join('')}</select></label>
+              <button id="pA">Loop start</button><button id="pB">Loop end</button><button id="pClr">Clear</button><span id="pLoop" class="ptime"></span>
+            </div>
+            <div class="row">
+              <label class="btn">Add audio file<input id="audf" type="file" accept="audio/*" hidden></label>
+              <button id="audX" hidden>Remove audio file</button>
+            </div>
+            <p class="hint" style="margin:0">YouTube’s rules require its video to stay visible, so it’s kept small here. Add your own audio file for an audio-only player.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="panel">
       <h2>Drums &amp; drone <span id="dsub"></span></h2>
       <div class="drow">
@@ -501,26 +562,6 @@ function openSong(id){
       </div>
     </section>
 
-    <section class="panel" id="plsec">
-      <h2>Player <span id="pinfo"></span></h2>
-      <div class="plr">
-        <div class="ytbox" id="ytbox"></div>
-        <div class="pctl">
-          <div class="row"><button id="pPlay" class="btn big" aria-label="Play or pause">▶</button><span id="pTime" class="ptime">0:00 / 0:00</span></div>
-          <input id="pSeek" type="range" min="0" max="1000" value="0" aria-label="Seek" style="width:100%">
-          <div class="row">
-            <label class="bpm"><span>Speed</span><select id="pRate">${[.5,.75,1,1.25].map(r=>`<option value="${r}"${r===1?' selected':''}>${r}×</option>`).join('')}</select></label>
-            <button id="pA">Loop start</button><button id="pB">Loop end</button><button id="pClr">Clear</button><span id="pLoop" class="ptime"></span>
-          </div>
-          <div class="row">
-            <label class="btn">Add audio file<input id="audf" type="file" accept="audio/*" hidden></label>
-            <button id="audX" hidden>Remove audio file</button>
-          </div>
-        </div>
-      </div>
-      <p class="hint" style="margin:10px 0 0">YouTube’s rules don’t allow hiding the video or playing only its audio, so it stays visible here, kept small. Add your own audio file for a true audio-only player — it also gives the most accurate tempo and key.</p>
-    </section>
-
     <section class="panel tk" id="tksec">
       <h2>Tempo &amp; key</h2>
       <div class="tkrow">
@@ -528,14 +569,38 @@ function openSong(id){
         <div><div class="tkl">Key</div><div class="tkv" id="tkKey"></div><div class="tks" id="tkKsrc"></div></div>
       </div>
       <div id="tkAlt"></div>
-      <div class="row">
-        <button id="tkListen" class="btn">Listen to the song (≈40 s)</button>
-        <button id="tkFile">Analyse an audio file…</button>
-        <button id="tkLookup">Look up online</button>
+
+      <div class="tkstep">
+        <div class="tks2"><b>1 · Look it up</b><span>no account needed</span></div>
+        <div class="row">
+          <span class="namebox" id="nameBox"></span>
+          <button id="tkCopy">Copy name</button>
+          <button id="tkTune">Search Tunebat</button>
+          <button id="tkWeb">Search the web for key &amp; BPM</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <label class="lab"><span>BPM</span><input id="mBpm" type="number" min="30" max="300" placeholder="e.g. 88" style="width:96px"></label>
+          <label class="lab"><span>Key</span><input id="mKey" list="keyl" placeholder="e.g. G or F# minor" style="width:180px" autocomplete="off"></label>
+          <button id="mApply" class="btn">Use these</button>
+          <datalist id="keyl">${ROOTS.map(r=>`<option value="${r}"><option value="${r} minor">`).join('')}</datalist>
+        </div>
       </div>
+
+      <div class="tkstep">
+        <div class="tks2"><b>2 · Or detect it from the audio</b><span>best guess — check it against tap tempo</span></div>
+        <div class="row">
+          <button id="tkListen" class="btn">Listen to the song (≈40 s)</button>
+          <button id="tkFile">Analyse an audio file…</button>
+        </div>
+        <p class="hint" style="margin:8px 0 0">Listen uses Chrome/Edge tab sharing: pick <b>This tab</b>, tick <b>Also share tab audio</b>, and keep the song playing. A status bar shows what it hears. Nothing is uploaded or saved.</p>
+      </div>
+
+      <details class="tkadv">
+        <summary>Auto-fill from GetSongBPM (needs a free API key)</summary>
+        <div class="row" style="margin-top:10px"><button id="tkLookup">Auto-fill</button><button id="tkCfg">API key settings…</button></div>
+      </details>
       <div id="tkProg" class="prog" hidden></div>
       <p class="hint" id="tkNote" style="margin:10px 0 0"></p>
-      <p class="hint" style="margin:6px 0 0">“Listen” uses Chrome/Edge tab-audio sharing: choose <b>This tab</b>, tick <b>Share tab audio</b>, keep the song playing — it’s analysed in your browser and nothing is uploaded or saved. Detection is a best guess: check the tempo against tap tempo, and if the key sounds off, try the suggestions (a song’s relative major/minor is the usual mix-up).</p>
     </section>
 
     <section class="panel">
@@ -602,8 +667,8 @@ function closeSong(){
 function bindDetail(){
   const s=cur;
   $('#back').onclick=closeSong;
-  $('#ttl').oninput=e=>{s.title=e.target.value;save()};
-  $('#art').oninput=e=>{s.artist=e.target.value;save()};
+  $('#ttl').oninput=e=>{s.title=e.target.value;save();updName()};
+  $('#art').oninput=e=>{s.artist=e.target.value;save();updName()};
   $('#stat').onchange=e=>{s.status=e.target.value;s.touched=Date.now();save()};
   $('#del').onclick=()=>{if(confirm('Delete “'+s.title+'”? This can’t be undone.')){S.songs=S.songs.filter(x=>x!==s);dbDel('audio:'+s.id);save();closeSong()}};
   // drums
@@ -849,6 +914,9 @@ function renderTK(){
   $('#tkKey').innerHTML=kd==='default'?'<span class="unk">Not detected yet</span>':esc(keyName(s.root,s.keyMode));
   $('#tkBsrc').textContent=bd==='default'?'':SRC_LABEL[bd];
   $('#tkKsrc').textContent=kd==='default'?'':SRC_LABEL[kd];
+  const cb=$('#chipB'),ck=$('#chipK');
+  if(cb){cb.className='tag'+(bd==='default'?' unk':'');cb.textContent=bd==='default'?'tempo ?':s.bpm+' bpm';ck.className='tag'+(kd==='default'?' unk':'');ck.textContent=kd==='default'?'key ?':keyName(s.root,s.keyMode)}
+  updName();
   const bs=$('#bpmSrc');bs.textContent=SRC_LABEL[bd];bs.className='src'+(bd==='default'?' warn':'');
   const d=s.det||{},alts=[];
   (d.bpm||[]).forEach(b=>{b=Math.round(b);if(b>=40&&b<=240&&b!==s.bpm)alts.push(`<button data-b="${b}">${b} BPM</button>`)});
@@ -864,7 +932,7 @@ function renderTK(){
 }
 function finishAnalysis(s,r,src){
   setProg('');
-  if(!r||(!r.tempo&&!r.key)){toast('Not enough music to analyse — try a louder or longer section');return}
+  if(!r||(!r.tempo&&!r.key)){toast('Not enough music to analyse — try a louder or longer section');return null}
   let keys=r.key?r.key.top.slice(0,3).map(k=>({root:k.root,mode:k.mode})):[];
   if(keys.length){
     const b=keys[0],rel=b.mode==='minor'?{root:(b.root+3)%12,mode:'major'}:{root:(b.root+9)%12,mode:'minor'};
@@ -874,7 +942,8 @@ function finishAnalysis(s,r,src){
   if(r.tempo)setSongBpm(s,Math.round(r.tempo.bpm),src);
   if(r.key)setSongKey(s,r.key.top[0].root,r.key.top[0].mode,src);
   save();renderTK();
-  toast('Detected '+(r.tempo?Math.round(r.tempo.bpm)+' BPM':'')+(r.tempo&&r.key?' · ':'')+(r.key?keyName(r.key.top[0].root,r.key.top[0].mode):''));
+  const msg='Detected '+(r.tempo?Math.round(r.tempo.bpm)+' BPM':'')+(r.tempo&&r.key?' · ':'')+(r.key?keyName(r.key.top[0].root,r.key.top[0].mode):'');
+  toast(msg);return msg;
 }
 async function lookupSong(s,quiet){
   if(!CFG.bpmKey){if(!quiet){toast('Add your free GetSongBPM key in Settings first');openSettings()}return false}
@@ -922,49 +991,79 @@ function openSettings(){
   d.addEventListener('mousedown',e=>{if(e.target===d)close()});
   $('#cfgKey',d).focus();
 }
-let capturing=false;
+let capturing=false,abortListen=null;
+function lbarShow(title,msg,o){
+  o=o||{};
+  const b=$('#lbar');if(!b)return;
+  b.hidden=false;b.classList.toggle('err',!!o.err);
+  $('#lbTitle').textContent=title;$('#lbMsg').innerHTML=msg||'';
+  $('#lbPlay').hidden=!o.play;$('#lbMeter').hidden=!o.meter;
+  $('#lbCancel').textContent=o.close?'Close':'Cancel';
+  clearTimeout(lbarShow.t);
+  if(o.auto)lbarShow.t=setTimeout(()=>{b.hidden=true},o.auto);
+}
+const lbarLevel=r=>{const i=$('#lbLvl');if(i)i.style.width=Math.min(100,Math.round(r*900))+'%'};
 async function listenAnalyze(){
   const s=cur;if(capturing||!s)return;
-  if(!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)){toast('This browser can’t listen to a tab — use Chrome or Edge on a computer, or add an audio file');return}
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)){
+    lbarShow('Can’t listen in this browser','Use Chrome or Edge on a computer, or analyse an audio file instead.',{err:1,close:1});return;
+  }
   stopDrum();stopDrone();
-  setProg('In the browser prompt, choose “This tab” and tick “Share tab audio”…');
-  let stream;
-  try{stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true,preferCurrentTab:true,selfBrowserSurface:'include',systemAudio:'exclude'})}
-  catch(e){setProg('');toast('Listening cancelled');return}
-  const at=stream.getAudioTracks();
-  if(!at.length){stream.getTracks().forEach(t=>t.stop());setProg('');toast('No audio was shared — tick “Share tab audio” and try again');return}
   capturing=true;
-  const Ctx=window.AudioContext||window.webkitAudioContext,ctx=new Ctx(),sr=ctx.sampleRate,need=Math.floor(sr*40);
+  let cancelled=false,stream=null,ctx=null;
+  abortListen=()=>{cancelled=true;if(abortListen.fin)abortListen.fin(false);else $('#lbar').hidden=true};
+  const cleanup=()=>{
+    capturing=false;abortListen=null;
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    if(ctx)try{ctx.close()}catch(e){}
+  };
+  const Ctx=window.AudioContext||window.webkitAudioContext;
+  ctx=new Ctx();   // created inside the click so the browser lets it run
+  lbarShow('Waiting for your permission…','In the browser prompt choose <b>This tab</b> (Chrome calls it “Chrome Tab”), tick <b>Also share tab audio</b>, then press <b>Share</b>.');
+  try{stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true,preferCurrentTab:true,selfBrowserSurface:'include',systemAudio:'exclude'})}
+  catch(e){cleanup();lbarShow('Listening cancelled','Nothing was shared. Press “Listen” to try again and remember to tick <b>Also share tab audio</b>.',{close:1,auto:7000});return}
+  if(cancelled){cleanup();$('#lbar').hidden=true;return}
+  const at=stream.getAudioTracks();
+  if(!at.length){
+    cleanup();
+    lbarShow('No audio was shared','The browser shared the screen but not the sound. Press “Listen” again, choose <b>This tab</b> and tick <b>Also share tab audio</b> before pressing Share.',{err:1,close:1});return;
+  }
+  try{await ctx.resume()}catch(e){}
+  const sr=ctx.sampleRate,need=Math.floor(sr*40);
   const src=ctx.createMediaStreamSource(new MediaStream(at)),proc=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();
   mute.gain.value=0;src.connect(proc);proc.connect(mute);mute.connect(ctx.destination);
-  const buf=new Float32Array(need),t0=performance.now();let n=0,heard=false;
-  setProg('Listening… start the song if it isn’t playing.');
+  const buf=new Float32Array(need),t0=performance.now();let n=0,heard=false,lastSec=-1,nagged=false;
+  lbarShow('Connected — waiting for sound','Press ▶ on the video or the button here. I’ll start as soon as I hear the song.',{play:1,meter:1});
   if(PL&&!PL.isPlaying())try{PL.play()}catch(e){}
   const ok=await new Promise(res=>{
     let chk=null;
-    const fin=v=>{proc.onaudioprocess=null;clearInterval(chk);res(v)};
+    const fin=v=>{proc.onaudioprocess=null;clearInterval(chk);abortListen&&(abortListen.fin=null);res(v)};
+    abortListen.fin=fin;
+    at[0].onended=()=>fin(n>sr*10);
     proc.onaudioprocess=e=>{
       const d=e.inputBuffer.getChannelData(0);let r=0;
       for(let i=0;i<d.length;i++)r+=d[i]*d[i];
-      r=Math.sqrt(r/d.length);
-      if(!heard){if(r<.003)return;heard=true}
+      r=Math.sqrt(r/d.length);lbarLevel(r);
+      if(!heard){if(r<.002)return;heard=true}
       const k=Math.min(d.length,need-n);buf.set(d.subarray(0,k),n);n+=k;
-      setProg('Listening… '+Math.round(n/sr)+' s / 40 s (keep the song playing)');
+      const sec=Math.floor(n/sr);
+      if(sec!==lastSec){lastSec=sec;lbarShow('Listening… '+sec+' s / 40 s','Hearing the song ✓ — keep it playing.',{meter:1})}
       if(n>=need)fin(true);
     };
     chk=setInterval(()=>{
       const el=(performance.now()-t0)/1000;
-      if(!heard&&el>5)setProg('I can’t hear the song yet — press play on the player above.');
-      if(!heard&&el>60)fin(false);
-      if(!stream.active)fin(n>sr*10);
+      if(!heard&&el>6&&!nagged){nagged=true;lbarShow('Connected — but it’s silent','Is the song playing with the tab’s volume up? Press ▶ on the video or the button here. If it still stays silent, press Cancel and try again, making sure <b>Also share tab audio</b> is ticked.',{play:1,meter:1})}
+      if(!heard&&el>90)fin(false);
     },500);
   });
-  stream.getTracks().forEach(t=>t.stop());
-  try{await ctx.close()}catch(e){}
-  capturing=false;
-  if(!ok&&n<sr*10){setProg('');toast('Didn’t hear enough of the song — start playback and try again');return}
-  setProg('Analysing…');await new Promise(r=>setTimeout(r,30));
-  finishAnalysis(s,analyzeSamples(buf.subarray(0,n),sr),'tab');
+  const got=n;cleanup();
+  if(cancelled){$('#lbar').hidden=true;return}
+  if(!ok&&got<sr*10){lbarShow('Didn’t hear enough of the song','Only '+Math.round(got/sr)+' s of sound came through. Start the song and try again.',{err:1,close:1});return}
+  lbarShow('Analysing…','Working out the tempo and key.');
+  await new Promise(r=>setTimeout(r,40));
+  const msg=finishAnalysis(s,analyzeSamples(buf.subarray(0,got),sr),'tab');
+  if(msg)lbarShow('Done',esc(msg)+' — applied in the Tempo &amp; key panel. Doesn’t sound right? Try the suggestions there.',{close:1,auto:9000});
+  else lbarShow('Couldn’t tell','There wasn’t enough clear music to analyse. Try again during a louder section.',{err:1,close:1});
 }
 async function attachAudio(file){
   const s=cur;if(!s)return;
@@ -1048,6 +1147,21 @@ async function initPlayer(s){
 function updLoop(){
   $('#pLoop').textContent=loopA==null?'':loopB==null?'A '+fmt(loopA)+' → set end':'A '+fmt(loopA)+' – B '+fmt(loopB);
 }
+function nameOf(s){return(String(s.artist||'').trim()+' - '+String(s.title||'').trim()).replace(/^ - | - $/g,'')}
+function searchQ(s){
+  const t=String(s.title||'').replace(/\s*[\(\[][^)\]]*[\)\]]/g,'').trim(),a=String(s.artist||'').replace(/\s*-\s*topic$/i,'').trim();
+  return(a+' '+t).trim();
+}
+function updName(){
+  const s=cur,nb=$('#nameBox');if(!s||!nb)return;
+  nb.textContent=nameOf(s)||'(no name yet — fill in the title at the top)';
+}
+function copyText(t){
+  if(!t){toast('Nothing to copy yet — fill in the title first');return}
+  const ok=()=>toast('Copied: '+t);
+  const fb=()=>{const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');ok()}catch(e){toast('Couldn’t copy')}ta.remove()};
+  try{navigator.clipboard.writeText(t).then(ok,fb)}catch(e){fb()}
+}
 function bindDet(s){
   // tempo helpers in the drum panel
   $('#bH').onclick=()=>setSongBpm(s,s.bpm/2,s.bpmSrc&&s.bpmSrc!=='default'?s.bpmSrc:'manual');
@@ -1062,18 +1176,35 @@ function bindDet(s){
   $('#pClr').onclick=()=>{loopA=loopB=null;updLoop()};
   $('#audf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)attachAudio(f)};
   $('#audX').onclick=async()=>{await dbDel('audio:'+s.id);s.hasAudio=false;save();initPlayer(s)};
-  // tempo & key
+  // name + lookup helpers
+  $('#cpName').onclick=()=>copyText(nameOf(s));
+  $('#tkCopy').onclick=()=>copyText(nameOf(s));
+  $('#tkTune').onclick=()=>window.open('https://tunebat.com/Search?q='+encodeURIComponent(searchQ(s)),'_blank','noopener');
+  $('#tkWeb').onclick=()=>window.open('https://www.google.com/search?q='+encodeURIComponent(searchQ(s)+' key bpm'),'_blank','noopener');
+  const apply=()=>{
+    const bpm=parseFloat($('#mBpm').value),kt=$('#mKey').value.trim();
+    if(!(bpm>0)&&!kt){toast('Type a BPM and/or a key first');return}
+    const k=kt?parseKeyName(kt):null;
+    if(kt&&!k){toast('Couldn’t read that key — try “G”, “F# minor” or “Am”');return}
+    const did=[];
+    if(bpm>0){setSongBpm(s,bpm,'manual');did.push(Math.round(bpm)+' BPM')}
+    if(k){setSongKey(s,k.root,k.mode,'manual');did.push(keyName(k.root,k.mode))}
+    toast('Set '+did.join(' · '));
+  };
+  $('#mApply').onclick=apply;
+  ['#mBpm','#mKey'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')apply()}));
+  // detect
   $('#tkListen').onclick=listenAnalyze;
   $('#tkFile').onclick=()=>$('#audf').click();
+  $('#tkCfg').onclick=openSettings;
   $('#tkLookup').onclick=async()=>{
     if(!CFG.bpmKey){openSettings();return}
-    setProg('Looking up “'+s.title+'”…');
+    setProg('Looking up “'+nameOf(s)+'”…');
     const ok=await lookupSong(s,false);setProg('');
     if(ok)toast('Found tempo and key online');
   };
   renderTK();updLoop();initPlayer(s);
 }
-
 
 /* ---------- drone ---------- */
 const DR_MODES={root:['Root',[0]],fifth:['Root + 5th',[0,7]],oct:['Root + octave',[0,12]],full:['Root + 5th + octave',[0,7,12]]};
@@ -1184,7 +1315,7 @@ function renderTab(){
   });
   host.innerHTML=h;
   const el=host.querySelector('.cell.sel');
-  if(el&&el.scrollIntoView)el.scrollIntoView({block:'nearest',inline:'nearest'});
+  if(el&&el.scrollIntoView&&document.activeElement===$('#tabed'))el.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 function step(dir){
   const t=cur.tab;
@@ -1376,6 +1507,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closeSong()});
 (async()=>{
   const cfg=await dbGet('cfg');if(cfg&&typeof cfg==='object')CFG=Object.assign(CFG,cfg);
   $('#cfgb').onclick=openSettings;
+  $('#lbCancel').onclick=()=>{if(abortListen)abortListen();else $('#lbar').hidden=true};
+  $('#lbPlay').onclick=()=>{if(PL)try{PL.play()}catch(e){}};
   const saved=await dbGet('state');
   if(saved&&Array.isArray(saved.songs))S=saved;
   S.songs.forEach(s=>{
