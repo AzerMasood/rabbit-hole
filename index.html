@@ -59,6 +59,24 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc)}
 .step.now{box-shadow:0 0 0 2px #fff inset}
 .hint{color:var(--mut);font-size:12.5px;margin:0 0 10px}
 a.btn{color:inherit;text-decoration:none}
+.hint a,.tk a,.mbox a{color:#8ab4ff}
+.plr{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.ytbox{width:360px;max-width:100%;aspect-ratio:16/9;background:#000;border:1px solid #1b1b1b;border-radius:10px;overflow:hidden;flex:none}
+.ytbox iframe,.ytbox #ytp{width:100%;height:100%;border:0;display:block}
+.pctl{flex:1;min-width:260px;display:flex;flex-direction:column;gap:12px}
+.ptime{font:13px ui-monospace,Menlo,Consolas,monospace;color:#aaa}
+.tkrow{display:flex;flex-wrap:wrap;gap:34px;margin-bottom:12px}
+.tkl{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#8a8a8a}
+.tkv{font-size:24px;font-weight:700;min-height:32px}
+.tks{font-size:12px;color:#7fd6a8}
+.unk{color:#ffb84d;font-size:16px;font-weight:600}
+.src{font-size:12px;color:#7fd6a8}
+.src.warn{color:#ffb84d}
+.tag.unk{border-color:#6b4a00;color:#ffb84d;font-size:11.5px;font-weight:400}
+#tkAlt{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
+#tkAlt:empty{display:none}
+#tkAlt button{padding:3px 11px;border-radius:20px}
+.prog{margin:10px 0 0;padding:8px 12px;border:1px solid #2a2a2a;border-radius:8px;color:#ddd;background:#0a0a0a}
 .drone{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .drone .row{gap:12px}
 .drone .dl{font-size:12px;text-transform:uppercase;letter-spacing:1.4px;color:#9b9b9b;font-weight:600}
@@ -124,7 +142,8 @@ iframe.yt{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;margin-top:12
 <header class="top">
   <div class="logo">🐇 Rabbit Hole<small>songs you actually mean to learn</small></div>
   <div class="sp"></div>
-  <button id="bk" title="Download a backup of everything">Backup</button>
+  <button id="cfgb" title="API key for online tempo/key lookup">Settings</button>
+  <button id="bk" title="Download a backup of everything (audio files are not included)">Backup</button>
   <button id="rs" title="Restore from a backup file">Restore</button>
   <input type="file" id="rsf" accept="application/json" hidden>
 </header>
@@ -144,7 +163,8 @@ function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');cl
 const DB=new Promise((res,rej)=>{try{const r=indexedDB.open('rabbithole',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});
 async function dbGet(k){try{const db=await DB;return await new Promise(r=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(undefined)})}catch(e){return undefined}}
 async function dbSet(k,v){try{const db=await DB;await new Promise((r,j)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=r;tx.onerror=()=>j(tx.error)})}catch(e){toast('Could not save — use Backup to keep your data')}}
-let S={songs:[]},saveT=null;
+let S={songs:[]},saveT=null,CFG={bpmKey:''};
+async function dbDel(k){try{const db=await DB;await new Promise(r=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').delete(k);tx.oncomplete=r;tx.onerror=r})}catch(e){}}
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>dbSet('state',S),250)}
 window.addEventListener('beforeunload',()=>dbSet('state',S));
 
@@ -223,7 +243,7 @@ function card(s){
   d.innerHTML=`<img loading="lazy" alt="" src="https://img.youtube.com/vi/${esc(s.vid)}/hqdefault.jpg">
   ${next?'<button class="adv" title="Move to next column">→</button>':''}
   <div class="cb"><div class="ct">${esc(s.title)}</div><div class="ca">${esc(s.artist||'Unknown artist')}</div>
-  <div class="cm"><span class="tag">${ROOTS[s.root]} ${esc(SCALES[s.scale].n.replace(/ \(.*\)/,''))}</span><span class="tag">${s.bpm} bpm</span>${stale?`<span class="tag warn">untouched ${ago}d</span>`:''}</div></div>`;
+  <div class="cm">${s.keySrc&&s.keySrc!=='default'?`<span class="tag">${esc(keyName(s.root,s.keyMode))}</span>`:'<span class="tag unk">key ?</span>'}${s.bpmSrc&&s.bpmSrc!=='default'?`<span class="tag">${s.bpm} bpm</span>`:'<span class="tag unk">tempo ?</span>'}${stale?`<span class="tag warn">untouched ${ago}d</span>`:''}</div></div>`;
   d.onclick=e=>{if(e.target.closest('.adv'))return;openSong(s.id)};
   const adv=$('.adv',d);
   if(adv)adv.onclick=e=>{e.stopPropagation();const i=COLS.findIndex(c=>c.id===s.status);moveSong(s.id,COLS[i+1].id,null)};
@@ -261,7 +281,7 @@ function moveSong(id,status,beforeId){
 async function addFromLink(url){
   const vid=ytId(url);
   if(!vid){toast('That doesn’t look like a YouTube link');return}
-  const s={id:uid(),vid,url:url.trim(),title:'Loading…',artist:'',status:'want',bpm:100,root:9,scale:'minpent',chordRoot:null,chordType:'min',label:'int',tab:blankTab(),tabImgs:[],drone:{note:null,oct:2,mode:'fifth',tone:'warm',vol:.5},grid:clonePreset('rock'),added:Date.now(),touched:Date.now()};
+  const s={id:uid(),vid,url:url.trim(),title:'Loading…',artist:'',status:'want',bpm:100,root:9,scale:'minpent',chordRoot:null,chordType:'min',label:'int',bpmSrc:'default',keySrc:'default',tab:blankTab(),tabImgs:[],drone:{note:null,oct:2,mode:'fifth',tone:'warm',vol:.5},grid:clonePreset('rock'),added:Date.now(),touched:Date.now()};
   S.songs.unshift(s);save();renderBoard();
   try{
     const r=await fetch('https://noembed.com/embed?url='+encodeURIComponent('https://www.youtube.com/watch?v='+vid));
@@ -275,6 +295,7 @@ async function addFromLink(url){
   }catch(e){}
   if(s.title==='Loading…'){s.title='Untitled song';toast('Couldn’t fetch the title — open the card to edit it')}
   save();renderBoard();
+  if(CFG.bpmKey&&s.title!=='Untitled song'){await lookupSong(s,true);save();renderBoard()}
 }
 function wireAdd(){
   const go=()=>{const i=$('#lnk');const v=i.value.trim();if(!v)return;i.value='';addFromLink(v)};
@@ -343,11 +364,7 @@ function tap(){
     setBpm(Math.round(60000/avg));
   }
 }
-function setBpm(v){
-  v=Math.max(30,Math.min(300,Math.round(+v)||100));
-  cur.bpm=v;$('#bpm').value=v;save();
-  document.querySelectorAll('.tv').forEach(n=>n.textContent=v);
-}
+function setBpm(v){setSongBpm(cur,v,'manual')}
 
 /* ---------- fretboard + chord diagrams ---------- */
 function legend(root,ivs){
@@ -464,6 +481,7 @@ function openSong(id){
       <div class="drow">
         <button id="dPlay" class="btn big" aria-label="Play or stop">▶</button>
         <div class="bpm"><button id="bM">−</button><input id="bpm" type="number" min="30" max="300" value="${s.bpm}"><button id="bP">+</button><span>BPM</span></div>
+        <button id="bH" title="Half the tempo (if detection doubled it)">÷2</button><button id="bD" title="Double the tempo">×2</button><span id="bpmSrc" class="src"></span>
         <button id="tap">Tap tempo</button>
         <select id="pre"><option value="">Load pattern…</option>${Object.entries(PRESETS).map(([k,p])=>`<option value="${k}">${p.n}</option>`).join('')}</select>
         <label class="bpm"><span>Vol</span><input id="vol" type="range" min="0" max="1" step=".05" value="${vol}" style="width:90px"></label>
@@ -483,15 +501,50 @@ function openSong(id){
       </div>
     </section>
 
+    <section class="panel" id="plsec">
+      <h2>Player <span id="pinfo"></span></h2>
+      <div class="plr">
+        <div class="ytbox" id="ytbox"></div>
+        <div class="pctl">
+          <div class="row"><button id="pPlay" class="btn big" aria-label="Play or pause">▶</button><span id="pTime" class="ptime">0:00 / 0:00</span></div>
+          <input id="pSeek" type="range" min="0" max="1000" value="0" aria-label="Seek" style="width:100%">
+          <div class="row">
+            <label class="bpm"><span>Speed</span><select id="pRate">${[.5,.75,1,1.25].map(r=>`<option value="${r}"${r===1?' selected':''}>${r}×</option>`).join('')}</select></label>
+            <button id="pA">Loop start</button><button id="pB">Loop end</button><button id="pClr">Clear</button><span id="pLoop" class="ptime"></span>
+          </div>
+          <div class="row">
+            <label class="btn">Add audio file<input id="audf" type="file" accept="audio/*" hidden></label>
+            <button id="audX" hidden>Remove audio file</button>
+          </div>
+        </div>
+      </div>
+      <p class="hint" style="margin:10px 0 0">YouTube’s rules don’t allow hiding the video or playing only its audio, so it stays visible here, kept small. Add your own audio file for a true audio-only player — it also gives the most accurate tempo and key.</p>
+    </section>
+
+    <section class="panel tk" id="tksec">
+      <h2>Tempo &amp; key</h2>
+      <div class="tkrow">
+        <div><div class="tkl">Tempo</div><div class="tkv" id="tkBpm"></div><div class="tks" id="tkBsrc"></div></div>
+        <div><div class="tkl">Key</div><div class="tkv" id="tkKey"></div><div class="tks" id="tkKsrc"></div></div>
+      </div>
+      <div id="tkAlt"></div>
+      <div class="row">
+        <button id="tkListen" class="btn">Listen to the song (≈40 s)</button>
+        <button id="tkFile">Analyse an audio file…</button>
+        <button id="tkLookup">Look up online</button>
+      </div>
+      <div id="tkProg" class="prog" hidden></div>
+      <p class="hint" id="tkNote" style="margin:10px 0 0"></p>
+      <p class="hint" style="margin:6px 0 0">“Listen” uses Chrome/Edge tab-audio sharing: choose <b>This tab</b>, tick <b>Share tab audio</b>, keep the song playing — it’s analysed in your browser and nothing is uploaded or saved. Detection is a best guess: check the tempo against tap tempo, and if the key sounds off, try the suggestions (a song’s relative major/minor is the usual mix-up).</p>
+    </section>
+
     <section class="panel">
       <h2>Find the tabs</h2>
       <div class="row">
         <button id="sSong">Search Songsterr</button>
         <button id="sUG">Search Ultimate Guitar</button>
-        <button id="vid">Show video</button>
         <a class="btn" href="https://www.youtube.com/watch?v=${esc(s.vid)}" target="_blank" rel="noopener">Open on YouTube</a>
       </div>
-      <div id="vwrap"></div>
     </section>
 
     <section class="panel" id="tabsec">
@@ -542,7 +595,7 @@ function openSong(id){
   bindDetail();
 }
 function closeSong(){
-  stopDrum();stopDrone();cur=null;
+  stopDrum();stopDrone();destroyPlayer();cur=null;
   const d=$('#detail');d.hidden=true;d.innerHTML='';document.body.style.overflow='';
   renderBoard();
 }
@@ -552,7 +605,7 @@ function bindDetail(){
   $('#ttl').oninput=e=>{s.title=e.target.value;save()};
   $('#art').oninput=e=>{s.artist=e.target.value;save()};
   $('#stat').onchange=e=>{s.status=e.target.value;s.touched=Date.now();save()};
-  $('#del').onclick=()=>{if(confirm('Delete “'+s.title+'”? This can’t be undone.')){S.songs=S.songs.filter(x=>x!==s);save();closeSong()}};
+  $('#del').onclick=()=>{if(confirm('Delete “'+s.title+'”? This can’t be undone.')){S.songs=S.songs.filter(x=>x!==s);dbDel('audio:'+s.id);save();closeSong()}};
   // drums
   renderGrid();
   $('#dPlay').onclick=()=>playing?stopDrum():startDrum();
@@ -566,11 +619,7 @@ function bindDetail(){
   const q=()=>encodeURIComponent((s.artist+' '+s.title).trim());
   $('#sSong').onclick=()=>window.open('https://www.songsterr.com/?pattern='+q(),'_blank','noopener');
   $('#sUG').onclick=()=>window.open('https://www.ultimate-guitar.com/search.php?search_type=title&value='+q(),'_blank','noopener');
-  $('#vid').onclick=()=>{
-    const w=$('#vwrap');
-    if(w.innerHTML){w.innerHTML='';$('#vid').textContent='Show video'}
-    else{w.innerHTML=`<iframe class="yt" src="https://www.youtube.com/embed/${esc(s.vid)}" allow="accelerometer;encrypted-media;picture-in-picture;fullscreen" allowfullscreen></iframe>`;$('#vid').textContent='Hide video'}
-  };
+  bindDet(s);
   // drone
   $('#drBtn').onclick=()=>droneOn?stopDrone():startDrone();
   $('#drNote').onchange=e=>{s.drone.note=+e.target.value;save();restartDrone()};
@@ -601,7 +650,7 @@ function bindDetail(){
   };
   $('#imgf').onchange=async e=>{for(const f of e.target.files)await addImage(f);e.target.value=''};
   // scale
-  $('#skey').onchange=e=>{s.root=+e.target.value;s.chordRoot=null;save();renderScale();renderChords();if(s.drone.note==null){$('#drNote').value=s.root;restartDrone()}};
+  $('#skey').onchange=e=>{s.root=+e.target.value;s.chordRoot=null;s.keySrc='manual';s.keyMode=null;save();renderTK();renderScale();renderChords();if(s.drone.note==null){$('#drNote').value=s.root;restartDrone()}};
   $('#sscale').onchange=e=>{s.scale=e.target.value;save();renderScale();renderChords()};
   $('#slab').onchange=e=>{s.label=e.target.value;save();renderScale()};
   // chords
@@ -630,6 +679,401 @@ function renderChords(){
   const vs=voicings(root,ch.iv);
   $('#cvs').innerHTML=vs.length?vs.map(x=>`<div class="cv">${chordSVG(x.v,root)}<small>${x.v.map(f=>f<0?'x':f).join(' ')}</small></div>`).join(''):'<div class="hint">No comfortable voicings found for this chord.</div>';
 }
+
+/* ---------- audio analysis (tempo + key), pure JS ---------- */
+const FFT_TW={};
+function fftInPlace(re,im){
+  const n=re.length;
+  let tw=FFT_TW[n];
+  if(!tw){tw={c:new Float64Array(n/2),s:new Float64Array(n/2)};for(let i=0;i<n/2;i++){tw.c[i]=Math.cos(-2*Math.PI*i/n);tw.s[i]=Math.sin(-2*Math.PI*i/n)}FFT_TW[n]=tw}
+  for(let i=1,j=0;i<n;i++){
+    let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;
+    if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}
+  }
+  for(let len=2;len<=n;len<<=1){
+    const half=len>>1,step=n/len;
+    for(let i=0;i<n;i+=len){
+      for(let k=0,w=0;k<half;k++,w+=step){
+        const cr=tw.c[w],ci=tw.s[w],a=i+k,b=a+half;
+        const vr=re[b]*cr-im[b]*ci,vi=re[b]*ci+im[b]*cr;
+        re[b]=re[a]-vr;im[b]=im[a]-vi;re[a]+=vr;im[a]+=vi;
+      }
+    }
+  }
+}
+const hannWin=n=>{const w=new Float64Array(n);for(let i=0;i<n;i++)w[i]=.5-.5*Math.cos(2*Math.PI*i/(n-1));return w};
+function downmix(x,sr){
+  const f=Math.max(1,Math.round(sr/11025)),n=Math.floor(x.length/f),y=new Float32Array(n);
+  for(let i=0;i<n;i++){let s=0;for(let j=0;j<f;j++)s+=x[i*f+j];y[i]=s/f}
+  return{y,sr:sr/f};
+}
+function estimateTempo(y,sr){
+  const N=512,hop=64,win=hannWin(N),nF=Math.floor((y.length-N)/hop);
+  if(nF<600)return null;
+  const fps=sr/hop,kMax=Math.min(N/2,Math.floor(4000*N/sr)),kMin=Math.max(1,Math.floor(40*N/sr));
+  const re=new Float64Array(N),im=new Float64Array(N),prev=new Float64Array(kMax),env=new Float64Array(nF);
+  for(let t=0;t<nF;t++){
+    const o=t*hop;
+    for(let i=0;i<N;i++){re[i]=y[o+i]*win[i];im[i]=0}
+    fftInPlace(re,im);
+    let flux=0;
+    for(let k=kMin;k<kMax;k++){
+      const s=Math.log1p(10*Math.hypot(re[k],im[k])),d=s-prev[k];
+      if(d>0&&t>0)flux+=d;prev[k]=s;
+    }
+    env[t]=flux;
+  }
+  // remove slow trend, keep onsets
+  const w=Math.round(fps*.35),cs=new Float64Array(nF+1);
+  for(let i=0;i<nF;i++)cs[i+1]=cs[i]+env[i];
+  const e2=new Float64Array(nF);
+  for(let i=0;i<nF;i++){const a=Math.max(0,i-w),b=Math.min(nF,i+w+1);e2[i]=Math.max(0,env[i]-(cs[b]-cs[a])/(b-a))}
+  const minB=50,maxB=210,maxLag=Math.min(nF-2,Math.ceil(fps*60/minB*4)+2),ac=new Float64Array(maxLag+2);
+  for(let l=0;l<=maxLag;l++){let s=0;const n=nF-l;for(let t=0;t<n;t++)s+=e2[t]*e2[t+l];ac[l]=s/n}
+  const a0=ac[0]||1,at=l=>{const i=Math.floor(l),f=l-i;return i+1>maxLag?0:(ac[i]*(1-f)+ac[i+1]*f)/a0};
+  const mult=[1,2,3,4],wt=[1,.7,.5,.5];
+  const scores=[];let best=-1,bestB=0;
+  for(let b=minB;b<=maxB;b+=.25){
+    const lag=fps*60/b;let s=0;
+    mult.forEach((m,i)=>{if(lag*m<=maxLag)s+=wt[i]*at(lag*m)});
+    const prior=Math.exp(-.5*Math.pow(Math.log2(b/110)/.75,2));
+    s*=prior;scores.push([b,s]);
+    if(s>best){best=s;bestB=b}
+  }
+  // refine on the raw (unweighted) harmonic sum near the winner
+  let rb=bestB,rs=-1;
+  for(let b=bestB-1.5;b<=bestB+1.5;b+=.05){
+    const lag=fps*60/b;let s=0;
+    mult.forEach((m,i)=>{if(lag*m<=maxLag)s+=wt[i]*at(lag*m)});
+    if(s>rs){rs=s;rb=b}
+  }
+  const mean=scores.reduce((a,x)=>a+x[1],0)/scores.length;
+  const cands=[rb];
+  if(rb*2<=maxB+40)cands.push(rb*2);
+  if(rb/2>=minB-10)cands.push(rb/2);
+  return{bpm:rb,cands,conf:Math.max(0,Math.min(1,(best/(mean||1)-1)/6))};
+}
+const KS_MAJ=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88];
+const KS_MIN=[6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
+function pearson(a,b){
+  const n=a.length;let ma=0,mb=0;for(let i=0;i<n;i++){ma+=a[i];mb+=b[i]}ma/=n;mb/=n;
+  let num=0,da=0,db=0;for(let i=0;i<n;i++){const x=a[i]-ma,z=b[i]-mb;num+=x*z;da+=x*x;db+=z*z}
+  return num/Math.sqrt((da*db)||1);
+}
+function estimateKey(y,sr){
+  const N=8192,hop=4096,win=hannWin(N),nF=Math.floor((y.length-N)/hop);
+  if(nF<6)return null;
+  const re=new Float64Array(N),im=new Float64Array(N),mag=new Float64Array(N/2);
+  const kLo=Math.ceil(65*N/sr),kHi=Math.min(N/2-2,Math.floor(2000*N/sr));
+  const pf=[],pm=[],pfr=[];
+  for(let t=0;t<nF;t++){
+    const o=t*hop;
+    for(let i=0;i<N;i++){re[i]=y[o+i]*win[i];im[i]=0}
+    fftInPlace(re,im);
+    let mx=0;
+    for(let k=kLo-1;k<=kHi+1;k++){mag[k]=Math.hypot(re[k],im[k]);if(mag[k]>mx)mx=mag[k]}
+    if(mx<1e-6)continue;
+    for(let k=kLo;k<=kHi;k++){
+      const b=mag[k];
+      if(b>mag[k-1]&&b>=mag[k+1]&&b>.04*mx){
+        const a=mag[k-1],c=mag[k+1],den=a-2*b+c,d=den?.5*(a-c)/den:0;
+        pf.push((k+d)*sr/N);pm.push(Math.sqrt(b));pfr.push(t);
+      }
+    }
+  }
+  if(pf.length<20)return null;
+  // tuning offset (in semitones) from the circular mean of pitch deviations
+  let sx=0,sy=0;
+  const midi=new Float64Array(pf.length);
+  for(let i=0;i<pf.length;i++){const m=69+12*Math.log2(pf[i]/440);midi[i]=m;const ph=2*Math.PI*m;sx+=pm[i]*Math.cos(ph);sy+=pm[i]*Math.sin(ph)}
+  const tune=Math.atan2(sy,sx)/(2*Math.PI);
+  const chroma=new Float64Array(12),fr=new Float64Array(12);
+  let cur=-1;
+  const flush=()=>{let s=0;for(let i=0;i<12;i++)s+=fr[i];if(s>0)for(let i=0;i<12;i++)chroma[i]+=fr[i]/s;fr.fill(0)};
+  for(let i=0;i<pf.length;i++){
+    if(pfr[i]!==cur){flush();cur=pfr[i]}
+    const pc=((Math.round(midi[i]-tune)%12)+12)%12;
+    fr[pc]+=pm[i];
+  }
+  flush();
+  const res=[];
+  for(let r=0;r<12;r++){
+    const maj=[],min=[];
+    for(let i=0;i<12;i++){maj.push(KS_MAJ[i]);min.push(KS_MIN[i])}
+    const rot=p=>{const o=[];for(let i=0;i<12;i++)o.push(chroma[(r+i)%12]);return pearson(o,p)};
+    res.push({root:r,mode:'major',score:rot(maj)});
+    res.push({root:r,mode:'minor',score:rot(min)});
+  }
+  res.sort((a,b)=>b.score-a.score);
+  return{top:res.slice(0,4),tune:tune*100,chroma:Array.from(chroma)};
+}
+function analyzeSamples(x,sr){
+  const{y,sr:s2}=downmix(x,sr);
+  return{tempo:estimateTempo(y,s2),key:estimateKey(y,s2),secs:y.length/s2};
+}
+function parseKeyName(str){
+  const m=String(str||'').replace(/♯/g,'#').replace(/♭/g,'b').trim().match(/^([A-Ga-g])\s*([#b]?)\s*(.*)$/);
+  if(!m)return null;
+  const base={C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1].toUpperCase()];
+  let pc=base+(m[2]==='#'?1:m[2]==='b'?-1:0);pc=((pc%12)+12)%12;
+  const rest=m[3].toLowerCase();
+  const minor=/^(m(?!aj)|min)/.test(rest)||/minor/.test(rest);
+  return{root:pc,mode:minor?'minor':'major'};
+}
+
+
+/* ---------- tempo & key: sources, lookup, listening ---------- */
+const SRC_LABEL={default:'not detected yet',manual:'set by you',lookup:'from GetSongBPM',tab:'detected by listening',file:'detected from your audio file'};
+const keyName=(root,mode)=>ROOTS[root]+(mode==='minor'?' minor':mode==='major'?' major':'');
+function setSongBpm(s,v,src){
+  v=Math.max(30,Math.min(300,Math.round(+v)||100));
+  s.bpm=v;s.bpmSrc=src;s.touched=Date.now();save();
+  if(cur===s){const i=$('#bpm');if(i)i.value=v;document.querySelectorAll('.tv').forEach(n=>n.textContent=v);renderTK()}
+}
+function setSongKey(s,root,mode,src){
+  s.root=root;s.keyMode=mode||null;s.keySrc=src;s.chordRoot=null;
+  if(mode)s.scale=mode==='minor'?'minpent':'majpent';
+  s.touched=Date.now();save();
+  if(cur===s&&$('#skey')){
+    $('#skey').value=root;$('#sscale').value=s.scale;
+    renderScale();renderChords();
+    if(s.drone.note==null){$('#drNote').value=root;restartDrone()}
+    renderTK();
+  }
+}
+function setProg(t){const p=$('#tkProg');if(p){p.textContent=t;p.hidden=!t}}
+function renderTK(){
+  const s=cur;if(!s||!$('#tkBpm'))return;
+  const bd=s.bpmSrc||'default',kd=s.keySrc||'default';
+  $('#tkBpm').innerHTML=bd==='default'?'<span class="unk">Not detected yet</span>':s.bpm+' BPM';
+  $('#tkKey').innerHTML=kd==='default'?'<span class="unk">Not detected yet</span>':esc(keyName(s.root,s.keyMode));
+  $('#tkBsrc').textContent=bd==='default'?'':SRC_LABEL[bd];
+  $('#tkKsrc').textContent=kd==='default'?'':SRC_LABEL[kd];
+  const bs=$('#bpmSrc');bs.textContent=SRC_LABEL[bd];bs.className='src'+(bd==='default'?' warn':'');
+  const d=s.det||{},alts=[];
+  (d.bpm||[]).forEach(b=>{b=Math.round(b);if(b>=40&&b<=240&&b!==s.bpm)alts.push(`<button data-b="${b}">${b} BPM</button>`)});
+  (d.key||[]).forEach((k,i)=>{if(!(k.root===s.root&&k.mode===s.keyMode))alts.push(`<button data-k="${i}">${esc(keyName(k.root,k.mode))}</button>`)});
+  const box=$('#tkAlt');
+  box.innerHTML=alts.length?'<span class="hint" style="margin:0">Doesn’t sound right? Try:</span>'+alts.join(''):'';
+  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    if(b.dataset.b)setSongBpm(s,+b.dataset.b,d.src||'manual');
+    else{const k=d.key[+b.dataset.k];setSongKey(s,k.root,k.mode,d.src||'manual')}
+  });
+  const fromLookup=bd==='lookup'||kd==='lookup';
+  $('#tkNote').innerHTML=fromLookup?`Matched “${esc(s.lookupMatch||s.title)}” — data from <a href="${esc(s.lookupUri||'https://getsongbpm.com')}" target="_blank" rel="noopener">GetSongBPM</a>. If that’s the wrong song or version, use Listen instead.`:'';
+}
+function finishAnalysis(s,r,src){
+  setProg('');
+  if(!r||(!r.tempo&&!r.key)){toast('Not enough music to analyse — try a louder or longer section');return}
+  let keys=r.key?r.key.top.slice(0,3).map(k=>({root:k.root,mode:k.mode})):[];
+  if(keys.length){
+    const b=keys[0],rel=b.mode==='minor'?{root:(b.root+3)%12,mode:'major'}:{root:(b.root+9)%12,mode:'minor'};
+    if(!keys.some(k=>k.root===rel.root&&k.mode===rel.mode))keys=[keys[0],keys[1],rel].filter(Boolean);
+  }
+  s.det={src,bpm:r.tempo?r.tempo.cands.map(x=>Math.round(x)):[],key:keys};
+  if(r.tempo)setSongBpm(s,Math.round(r.tempo.bpm),src);
+  if(r.key)setSongKey(s,r.key.top[0].root,r.key.top[0].mode,src);
+  save();renderTK();
+  toast('Detected '+(r.tempo?Math.round(r.tempo.bpm)+' BPM':'')+(r.tempo&&r.key?' · ':'')+(r.key?keyName(r.key.top[0].root,r.key.top[0].mode):''));
+}
+async function lookupSong(s,quiet){
+  if(!CFG.bpmKey){if(!quiet){toast('Add your free GetSongBPM key in Settings first');openSettings()}return false}
+  const clean=t=>String(t||'').replace(/\s*[\(\[][^)\]]*[\)\]]/g,'').replace(/\s+-\s+(topic|remaster.*|\d{4}.*)$/i,'').trim();
+  const words=t=>clean(t).split(/\s+/).filter(Boolean).map(encodeURIComponent).join('+');
+  const title=words(s.title),artist=words(s.artist.replace(/\s*-\s*topic$/i,'')),base='https://api.getsongbpm.com/',k=encodeURIComponent(CFG.bpmKey);
+  try{
+    const j=await(await fetch(`${base}search/?api_key=${k}&type=both&lookup=song:${title}${artist?'+artist:'+artist:''}`)).json();
+    let arr=Array.isArray(j)?j:(j&&(j.search||j.song))||[];
+    if(!Array.isArray(arr))arr=[arr];
+    arr=arr.filter(x=>x&&typeof x==='object');
+    if(!arr.length){if(!quiet)toast('No match found for that song');return false}
+    let hit=arr.find(x=>x.tempo&&x.key_of)||arr[0];
+    const id=hit.song_id||hit.id;
+    if(!(hit.tempo&&hit.key_of)&&id){
+      const d=await(await fetch(`${base}song/?api_key=${k}&id=${encodeURIComponent(id)}`)).json();
+      if(d&&d.song&&typeof d.song==='object')hit=Object.assign({},hit,d.song);
+    }
+    const bpm=parseInt(hit.tempo,10),key=parseKeyName(hit.key_of);
+    if(!(bpm>0)&&!key){if(!quiet)toast('That song was found but has no tempo or key');return false}
+    const an=Array.isArray(hit.artist)?hit.artist[0]&&hit.artist[0].name:hit.artist&&hit.artist.name;
+    s.lookupMatch=(hit.song_title||hit.title||s.title)+(an?' by '+an:'');
+    s.lookupUri=hit.song_uri||hit.uri||'https://getsongbpm.com';
+    s.det=null;
+    if(bpm>0)setSongBpm(s,bpm,'lookup');
+    if(key)setSongKey(s,key.root,key.mode,'lookup');
+    save();renderTK();
+    return true;
+  }catch(e){
+    if(!quiet)toast('Online lookup failed — check your key (the service may also block browser requests). Try “Listen” instead.');
+    return false;
+  }
+}
+function openSettings(){
+  const d=document.createElement('div');d.className='modal';
+  d.innerHTML=`<div class="mbox"><h3>Settings</h3>
+  <p class="hint">Online tempo &amp; key lookup uses <a href="https://getsongbpm.com/api" target="_blank" rel="noopener">GetSongBPM</a>. It’s free: register there to get an API key and paste it below. Their terms require a link back to GetSongBPM, which Rabbit Hole shows whenever it uses their data. The key is stored only in this browser and isn’t included in backups.</p>
+  <label style="display:block">GetSongBPM API key<input id="cfgKey" style="width:100%;margin-top:6px" value="${esc(CFG.bpmKey)}" autocomplete="off" spellcheck="false"></label>
+  <div class="row" style="margin-top:12px"><button id="cfgSave" class="btn big">Save</button><button id="cfgX">Cancel</button></div></div>`;
+  document.body.appendChild(d);
+  const close=()=>d.remove();
+  $('#cfgSave',d).onclick=()=>{CFG.bpmKey=$('#cfgKey',d).value.trim();dbSet('cfg',CFG);close();toast(CFG.bpmKey?'Key saved':'Key removed')};
+  $('#cfgX',d).onclick=close;
+  d.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}});
+  d.addEventListener('mousedown',e=>{if(e.target===d)close()});
+  $('#cfgKey',d).focus();
+}
+let capturing=false;
+async function listenAnalyze(){
+  const s=cur;if(capturing||!s)return;
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)){toast('This browser can’t listen to a tab — use Chrome or Edge on a computer, or add an audio file');return}
+  stopDrum();stopDrone();
+  setProg('In the browser prompt, choose “This tab” and tick “Share tab audio”…');
+  let stream;
+  try{stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true,preferCurrentTab:true,selfBrowserSurface:'include',systemAudio:'exclude'})}
+  catch(e){setProg('');toast('Listening cancelled');return}
+  const at=stream.getAudioTracks();
+  if(!at.length){stream.getTracks().forEach(t=>t.stop());setProg('');toast('No audio was shared — tick “Share tab audio” and try again');return}
+  capturing=true;
+  const Ctx=window.AudioContext||window.webkitAudioContext,ctx=new Ctx(),sr=ctx.sampleRate,need=Math.floor(sr*40);
+  const src=ctx.createMediaStreamSource(new MediaStream(at)),proc=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();
+  mute.gain.value=0;src.connect(proc);proc.connect(mute);mute.connect(ctx.destination);
+  const buf=new Float32Array(need),t0=performance.now();let n=0,heard=false;
+  setProg('Listening… start the song if it isn’t playing.');
+  if(PL&&!PL.isPlaying())try{PL.play()}catch(e){}
+  const ok=await new Promise(res=>{
+    let chk=null;
+    const fin=v=>{proc.onaudioprocess=null;clearInterval(chk);res(v)};
+    proc.onaudioprocess=e=>{
+      const d=e.inputBuffer.getChannelData(0);let r=0;
+      for(let i=0;i<d.length;i++)r+=d[i]*d[i];
+      r=Math.sqrt(r/d.length);
+      if(!heard){if(r<.003)return;heard=true}
+      const k=Math.min(d.length,need-n);buf.set(d.subarray(0,k),n);n+=k;
+      setProg('Listening… '+Math.round(n/sr)+' s / 40 s (keep the song playing)');
+      if(n>=need)fin(true);
+    };
+    chk=setInterval(()=>{
+      const el=(performance.now()-t0)/1000;
+      if(!heard&&el>5)setProg('I can’t hear the song yet — press play on the player above.');
+      if(!heard&&el>60)fin(false);
+      if(!stream.active)fin(n>sr*10);
+    },500);
+  });
+  stream.getTracks().forEach(t=>t.stop());
+  try{await ctx.close()}catch(e){}
+  capturing=false;
+  if(!ok&&n<sr*10){setProg('');toast('Didn’t hear enough of the song — start playback and try again');return}
+  setProg('Analysing…');await new Promise(r=>setTimeout(r,30));
+  finishAnalysis(s,analyzeSamples(buf.subarray(0,n),sr),'tab');
+}
+async function attachAudio(file){
+  const s=cur;if(!s)return;
+  setProg('Reading audio file…');
+  try{
+    await dbSet('audio:'+s.id,file);s.hasAudio=true;save();
+    await initPlayer(s);
+    const Ctx=window.AudioContext||window.webkitAudioContext,ctx=new Ctx();
+    let buf;
+    try{buf=await ctx.decodeAudioData(await file.arrayBuffer())}finally{try{ctx.close()}catch(e){}}
+    setProg('Analysing…');await new Promise(r=>setTimeout(r,30));
+    const sr=buf.sampleRate,total=buf.length,seg=Math.min(total,Math.floor(sr*90)),start=total>sr*120?Math.floor(total*.2):0;
+    const x=new Float32Array(seg),nc=buf.numberOfChannels;
+    for(let c=0;c<nc;c++){const d=buf.getChannelData(c);for(let i=0;i<seg;i++)x[i]+=d[start+i]/nc}
+    finishAnalysis(s,analyzeSamples(x,sr),'file');
+  }catch(e){setProg('');toast('Couldn’t read that audio file')}
+}
+
+/* ---------- player (YouTube stays visible; or your own audio file) ---------- */
+let PL=null,plTimer=null,loopA=null,loopB=null,seeking=false,ytReady=null;
+const fmt=t=>{t=Math.max(0,t||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')};
+function loadYT(){
+  if(window.YT&&YT.Player)return Promise.resolve();
+  if(ytReady)return ytReady;
+  ytReady=new Promise((res,rej)=>{
+    window.onYouTubeIframeAPIReady=res;
+    const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';sc.onerror=()=>rej(new Error('yt'));
+    document.head.appendChild(sc);setTimeout(()=>rej(new Error('timeout')),8000);
+  });
+  return ytReady;
+}
+function destroyPlayer(){
+  clearInterval(plTimer);plTimer=null;
+  if(PL){try{PL.destroy()}catch(e){}PL=null}
+  loopA=loopB=null;
+}
+function tickPlayer(){
+  if(!PL||!$('#pPlay'))return;
+  const t=PL.time(),d=PL.dur();
+  if(loopA!=null&&loopB!=null&&loopB>loopA&&PL.isPlaying()&&t>=loopB)PL.seek(loopA);
+  $('#pPlay').textContent=PL.isPlaying()?'❚❚':'▶';
+  $('#pTime').textContent=fmt(t)+' / '+fmt(d);
+  if(!seeking&&d)$('#pSeek').value=Math.round(t/d*1000);
+}
+async function initPlayer(s){
+  destroyPlayer();
+  const box=$('#ytbox');if(!box)return;
+  $('#pTime').textContent='0:00 / 0:00';$('#pSeek').value=0;$('#pPlay').textContent='▶';
+  const blob=s.hasAudio?await dbGet('audio:'+s.id):null;
+  if(cur!==s)return;
+  $('#audX').hidden=!blob;
+  if(blob){
+    box.hidden=true;box.innerHTML='';$('#pinfo').textContent='your audio file';
+    const a=new Audio();a.src=URL.createObjectURL(blob);a.preload='auto';
+    PL={kind:'file',play:()=>a.play(),pause:()=>a.pause(),seek:t=>{a.currentTime=t},time:()=>a.currentTime||0,dur:()=>a.duration||0,
+      rate:r=>{a.playbackRate=r},isPlaying:()=>!a.paused&&!a.ended,destroy:()=>{a.pause();URL.revokeObjectURL(a.src);a.removeAttribute('src')}};
+  }else{
+    box.hidden=false;$('#pinfo').textContent='YouTube';
+    box.innerHTML='<div id="ytp"></div>';
+    try{
+      await loadYT();if(cur!==s)return;
+      const p=await new Promise((res,rej)=>{
+        const vars={playsinline:1,rel:0};
+        if(/^https?:$/.test(location.protocol))vars.origin=location.origin;
+        const pp=new YT.Player('ytp',{width:'100%',height:'100%',videoId:s.vid,playerVars:vars,
+          events:{onReady:()=>res(pp),onError:()=>toast('YouTube won’t play this video here — use “Open on YouTube”')}});
+        setTimeout(()=>rej(new Error('timeout')),8000);
+      });
+      if(cur!==s){try{p.destroy()}catch(e){}return}
+      PL={kind:'yt',play:()=>p.playVideo(),pause:()=>p.pauseVideo(),seek:t=>p.seekTo(t,true),time:()=>p.getCurrentTime()||0,dur:()=>p.getDuration()||0,
+        rate:r=>p.setPlaybackRate(r),isPlaying:()=>p.getPlayerState()===1,destroy:()=>p.destroy()};
+    }catch(e){
+      if(cur!==s)return;
+      box.innerHTML=`<iframe src="https://www.youtube.com/embed/${esc(s.vid)}" allow="encrypted-media;picture-in-picture;fullscreen" allowfullscreen></iframe>`;
+      $('#pinfo').textContent='YouTube (controls unavailable)';
+    }
+  }
+  if(PL){PL.rate(+$('#pRate').value);plTimer=setInterval(tickPlayer,200)}
+  $('#pPlay').disabled=!PL;
+}
+function updLoop(){
+  $('#pLoop').textContent=loopA==null?'':loopB==null?'A '+fmt(loopA)+' → set end':'A '+fmt(loopA)+' – B '+fmt(loopB);
+}
+function bindDet(s){
+  // tempo helpers in the drum panel
+  $('#bH').onclick=()=>setSongBpm(s,s.bpm/2,s.bpmSrc&&s.bpmSrc!=='default'?s.bpmSrc:'manual');
+  $('#bD').onclick=()=>setSongBpm(s,s.bpm*2,s.bpmSrc&&s.bpmSrc!=='default'?s.bpmSrc:'manual');
+  // player
+  $('#pPlay').onclick=()=>{if(PL)PL.isPlaying()?PL.pause():PL.play()};
+  $('#pSeek').addEventListener('input',()=>{seeking=true});
+  $('#pSeek').addEventListener('change',e=>{if(PL&&PL.dur())PL.seek(PL.dur()*e.target.value/1000);seeking=false});
+  $('#pRate').onchange=e=>{if(PL)PL.rate(+e.target.value)};
+  $('#pA').onclick=()=>{if(PL){loopA=PL.time();loopB=null;updLoop()}};
+  $('#pB').onclick=()=>{if(PL&&loopA!=null){if(PL.time()>loopA+.5){loopB=PL.time();updLoop()}else toast('Set the loop end after the start')}};
+  $('#pClr').onclick=()=>{loopA=loopB=null;updLoop()};
+  $('#audf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)attachAudio(f)};
+  $('#audX').onclick=async()=>{await dbDel('audio:'+s.id);s.hasAudio=false;save();initPlayer(s)};
+  // tempo & key
+  $('#tkListen').onclick=listenAnalyze;
+  $('#tkFile').onclick=()=>$('#audf').click();
+  $('#tkLookup').onclick=async()=>{
+    if(!CFG.bpmKey){openSettings();return}
+    setProg('Looking up “'+s.title+'”…');
+    const ok=await lookupSong(s,false);setProg('');
+    if(ok)toast('Found tempo and key online');
+  };
+  renderTK();updLoop();initPlayer(s);
+}
+
 
 /* ---------- drone ---------- */
 const DR_MODES={root:['Root',[0]],fifth:['Root + 5th',[0,7]],oct:['Root + octave',[0,12]],full:['Root + 5th + octave',[0,7,12]]};
@@ -930,9 +1374,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closeSong()});
 
 /* ---------- boot ---------- */
 (async()=>{
+  const cfg=await dbGet('cfg');if(cfg&&typeof cfg==='object')CFG=Object.assign(CFG,cfg);
+  $('#cfgb').onclick=openSettings;
   const saved=await dbGet('state');
   if(saved&&Array.isArray(saved.songs))S=saved;
   S.songs.forEach(s=>{
+    s.bpmSrc=s.bpmSrc||'default';s.keySrc=s.keySrc||'default';
     s.tabImgs=s.tabImgs||[];s.grid=s.grid||clonePreset('rock');if(!SCALES[s.scale])s.scale='minpent';
     s.drone=Object.assign({note:null,oct:2,mode:'fifth',tone:'warm',vol:.5},s.drone||{});
     if(!s.tab||!Array.isArray(s.tab.m)){
