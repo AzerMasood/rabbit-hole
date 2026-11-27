@@ -61,11 +61,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc)}
 [hidden]{display:none!important}
 a.btn{color:inherit;text-decoration:none}
 .lab{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:12.5px}
-.sc{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
-.scl{flex:1;min-width:260px}
-.scr{flex:none;width:360px;max-width:100%;display:flex;flex-direction:column;gap:12px}
-.scr .ytbox{width:100%}
-.scr .pctl{min-width:0}
 .sh-t,.sh-a{display:block;width:100%;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 8px;margin-left:-8px;width:calc(100% + 8px)}
 .sh-t{font-size:28px;font-weight:700;line-height:1.2}
 .sh-a{font-size:18px;color:#b5b5b5;margin-top:2px}
@@ -76,24 +71,7 @@ a.btn{color:inherit;text-decoration:none}
 .namebox{background:#0a0a0a;border:1px solid #2a2a2a;border-radius:8px;padding:7px 12px;font-weight:600;user-select:all;max-width:100%;overflow-wrap:anywhere}
 .tkadv{border-top:1px solid var(--line);padding:12px 0 4px;margin-top:6px;color:#bbb}
 .tkadv summary{cursor:pointer}
-.lbar{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);width:min(580px,calc(100vw - 24px));background:#0d0d0d;border:1px solid #3a3a3a;border-radius:14px;padding:12px 14px;z-index:35;box-shadow:0 10px 40px #000}
-.lbar[hidden]{display:none}
-.lbar.err{border-color:#8a3b2a}
-.lb-top{display:flex;align-items:center;gap:10px}
-.lb-top .sp{flex:1}
-.lb-top .dot{width:10px;height:10px;border-radius:50%;background:var(--acc);animation:pulse 1.2s infinite;flex:none}
-.lbar.err .dot{background:#e5533a;animation:none}
-@keyframes pulse{50%{opacity:.25}}
-.lb-msg{margin-top:6px;color:#cfcfcf;font-size:13.5px}
-.lb-meter{margin-top:10px;height:8px;background:#1a1a1a;border-radius:6px;overflow:hidden}
-.lb-meter[hidden]{display:none}
-.lb-meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#19d3a2,#ffe14d);transition:width .08s}
 .hint a,.tk a,.mbox a{color:#8ab4ff}
-.plr{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
-.ytbox{width:360px;max-width:100%;aspect-ratio:16/9;background:#000;border:1px solid #1b1b1b;border-radius:10px;overflow:hidden;flex:none}
-.ytbox iframe,.ytbox #ytp{width:100%;height:100%;border:0;display:block}
-.pctl{flex:1;min-width:260px;display:flex;flex-direction:column;gap:12px}
-.ptime{font:13px ui-monospace,Menlo,Consolas,monospace;color:#aaa}
 .tkrow{display:flex;flex-wrap:wrap;gap:34px;margin-bottom:12px}
 .tkl{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#8a8a8a}
 .tkv{font-size:24px;font-weight:700;min-height:32px}
@@ -178,11 +156,6 @@ iframe.yt{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;margin-top:12
 </header>
 <main id="board" class="board"></main>
 <div id="detail" class="detail" hidden></div>
-<div id="lbar" class="lbar" hidden role="status" aria-live="polite">
-  <div class="lb-top"><span class="dot"></span><b id="lbTitle"></b><span class="sp"></span><button id="lbPlay" hidden>▶ Play song</button><button id="lbCancel">Cancel</button></div>
-  <div id="lbMsg" class="lb-msg"></div>
-  <div id="lbMeter" class="lb-meter" hidden><i id="lbLvl"></i></div>
-</div>
 <div id="toast"></div>
 
 <script>
@@ -509,31 +482,12 @@ function openSong(id){
   </div>
   <div class="wrap">
     <section class="panel songcard">
-      <div class="sc">
-        <div class="scl">
-          <input class="sh-t" id="ttl" placeholder="Song title" value="${esc(s.title)}" aria-label="Song title">
-          <input class="sh-a" id="art" placeholder="Artist" value="${esc(s.artist)}" aria-label="Artist">
-          <div class="row" style="margin-top:14px">
-            <button id="cpName" title="Copy “Artist - Title” so you can paste it into any search">Copy artist &amp; title</button>
-            <span class="tag" id="chipB"></span><span class="tag" id="chipK"></span>
-          </div>
-        </div>
-        <div class="scr">
-          <div class="ytbox" id="ytbox"></div>
-          <div class="pctl">
-            <div class="row"><button id="pPlay" class="btn big" aria-label="Play or pause">▶</button><span id="pTime" class="ptime">0:00 / 0:00</span><span id="pinfo" class="ptime"></span></div>
-            <input id="pSeek" type="range" min="0" max="1000" value="0" aria-label="Seek" style="width:100%">
-            <div class="row">
-              <label class="bpm"><span>Speed</span><select id="pRate">${[.5,.75,1,1.25].map(r=>`<option value="${r}"${r===1?' selected':''}>${r}×</option>`).join('')}</select></label>
-              <button id="pA">Loop start</button><button id="pB">Loop end</button><button id="pClr">Clear</button><span id="pLoop" class="ptime"></span>
-            </div>
-            <div class="row">
-              <label class="btn">Add audio file<input id="audf" type="file" accept="audio/*" hidden></label>
-              <button id="audX" hidden>Remove audio file</button>
-            </div>
-            <p class="hint" style="margin:0">YouTube’s rules require its video to stay visible, so it’s kept small here. Add your own audio file for an audio-only player.</p>
-          </div>
-        </div>
+      <input class="sh-t" id="ttl" placeholder="Song title" value="${esc(s.title)}" aria-label="Song title">
+      <input class="sh-a" id="art" placeholder="Artist" value="${esc(s.artist)}" aria-label="Artist">
+      <div class="row" style="margin-top:14px">
+        <button id="cpName" title="Copy “Artist - Title” so you can paste it into any search">Copy artist &amp; title</button>
+        <a class="btn" href="https://www.youtube.com/watch?v=${esc(s.vid)}" target="_blank" rel="noopener">Open on YouTube</a>
+        <span class="tag" id="chipB"></span><span class="tag" id="chipK"></span>
       </div>
     </section>
 
@@ -575,7 +529,6 @@ function openSong(id){
         <div class="row">
           <span class="namebox" id="nameBox"></span>
           <button id="tkCopy">Copy name</button>
-          <button id="tkTune">Search Tunebat</button>
           <button id="tkWeb">Search the web for key &amp; BPM</button>
         </div>
         <div class="row" style="margin-top:10px">
@@ -587,12 +540,12 @@ function openSong(id){
       </div>
 
       <div class="tkstep">
-        <div class="tks2"><b>2 · Or detect it from the audio</b><span>best guess — check it against tap tempo</span></div>
+        <div class="tks2"><b>2 · Or analyse an audio file you have</b><span>best guess — check it against tap tempo</span></div>
         <div class="row">
-          <button id="tkListen" class="btn">Listen to the song (≈40 s)</button>
           <button id="tkFile">Analyse an audio file…</button>
+          <input id="audf" type="file" accept="audio/*" hidden>
         </div>
-        <p class="hint" style="margin:8px 0 0">Listen uses Chrome/Edge tab sharing: pick <b>This tab</b>, tick <b>Also share tab audio</b>, and keep the song playing. A status bar shows what it hears. Nothing is uploaded or saved.</p>
+        <p class="hint" style="margin:8px 0 0">Works on an mp3, wav or m4a on your computer. It’s analysed in your browser; the file isn’t uploaded or saved.</p>
       </div>
 
       <details class="tkadv">
@@ -608,7 +561,6 @@ function openSong(id){
       <div class="row">
         <button id="sSong">Search Songsterr</button>
         <button id="sUG">Search Ultimate Guitar</button>
-        <a class="btn" href="https://www.youtube.com/watch?v=${esc(s.vid)}" target="_blank" rel="noopener">Open on YouTube</a>
       </div>
     </section>
 
@@ -660,7 +612,7 @@ function openSong(id){
   bindDetail();
 }
 function closeSong(){
-  stopDrum();stopDrone();destroyPlayer();cur=null;
+  stopDrum();stopDrone();cur=null;
   const d=$('#detail');d.hidden=true;d.innerHTML='';document.body.style.overflow='';
   renderBoard();
 }
@@ -991,86 +943,10 @@ function openSettings(){
   d.addEventListener('mousedown',e=>{if(e.target===d)close()});
   $('#cfgKey',d).focus();
 }
-let capturing=false,abortListen=null;
-function lbarShow(title,msg,o){
-  o=o||{};
-  const b=$('#lbar');if(!b)return;
-  b.hidden=false;b.classList.toggle('err',!!o.err);
-  $('#lbTitle').textContent=title;$('#lbMsg').innerHTML=msg||'';
-  $('#lbPlay').hidden=!o.play;$('#lbMeter').hidden=!o.meter;
-  $('#lbCancel').textContent=o.close?'Close':'Cancel';
-  clearTimeout(lbarShow.t);
-  if(o.auto)lbarShow.t=setTimeout(()=>{b.hidden=true},o.auto);
-}
-const lbarLevel=r=>{const i=$('#lbLvl');if(i)i.style.width=Math.min(100,Math.round(r*900))+'%'};
-async function listenAnalyze(){
-  const s=cur;if(capturing||!s)return;
-  if(!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)){
-    lbarShow('Can’t listen in this browser','Use Chrome or Edge on a computer, or analyse an audio file instead.',{err:1,close:1});return;
-  }
-  stopDrum();stopDrone();
-  capturing=true;
-  let cancelled=false,stream=null,ctx=null;
-  abortListen=()=>{cancelled=true;if(abortListen.fin)abortListen.fin(false);else $('#lbar').hidden=true};
-  const cleanup=()=>{
-    capturing=false;abortListen=null;
-    if(stream)stream.getTracks().forEach(t=>t.stop());
-    if(ctx)try{ctx.close()}catch(e){}
-  };
-  const Ctx=window.AudioContext||window.webkitAudioContext;
-  ctx=new Ctx();   // created inside the click so the browser lets it run
-  lbarShow('Waiting for your permission…','In the browser prompt choose <b>This tab</b> (Chrome calls it “Chrome Tab”), tick <b>Also share tab audio</b>, then press <b>Share</b>.');
-  try{stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true,preferCurrentTab:true,selfBrowserSurface:'include',systemAudio:'exclude'})}
-  catch(e){cleanup();lbarShow('Listening cancelled','Nothing was shared. Press “Listen” to try again and remember to tick <b>Also share tab audio</b>.',{close:1,auto:7000});return}
-  if(cancelled){cleanup();$('#lbar').hidden=true;return}
-  const at=stream.getAudioTracks();
-  if(!at.length){
-    cleanup();
-    lbarShow('No audio was shared','The browser shared the screen but not the sound. Press “Listen” again, choose <b>This tab</b> and tick <b>Also share tab audio</b> before pressing Share.',{err:1,close:1});return;
-  }
-  try{await ctx.resume()}catch(e){}
-  const sr=ctx.sampleRate,need=Math.floor(sr*40);
-  const src=ctx.createMediaStreamSource(new MediaStream(at)),proc=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();
-  mute.gain.value=0;src.connect(proc);proc.connect(mute);mute.connect(ctx.destination);
-  const buf=new Float32Array(need),t0=performance.now();let n=0,heard=false,lastSec=-1,nagged=false;
-  lbarShow('Connected — waiting for sound','Press ▶ on the video or the button here. I’ll start as soon as I hear the song.',{play:1,meter:1});
-  if(PL&&!PL.isPlaying())try{PL.play()}catch(e){}
-  const ok=await new Promise(res=>{
-    let chk=null;
-    const fin=v=>{proc.onaudioprocess=null;clearInterval(chk);abortListen&&(abortListen.fin=null);res(v)};
-    abortListen.fin=fin;
-    at[0].onended=()=>fin(n>sr*10);
-    proc.onaudioprocess=e=>{
-      const d=e.inputBuffer.getChannelData(0);let r=0;
-      for(let i=0;i<d.length;i++)r+=d[i]*d[i];
-      r=Math.sqrt(r/d.length);lbarLevel(r);
-      if(!heard){if(r<.002)return;heard=true}
-      const k=Math.min(d.length,need-n);buf.set(d.subarray(0,k),n);n+=k;
-      const sec=Math.floor(n/sr);
-      if(sec!==lastSec){lastSec=sec;lbarShow('Listening… '+sec+' s / 40 s','Hearing the song ✓ — keep it playing.',{meter:1})}
-      if(n>=need)fin(true);
-    };
-    chk=setInterval(()=>{
-      const el=(performance.now()-t0)/1000;
-      if(!heard&&el>6&&!nagged){nagged=true;lbarShow('Connected — but it’s silent','Is the song playing with the tab’s volume up? Press ▶ on the video or the button here. If it still stays silent, press Cancel and try again, making sure <b>Also share tab audio</b> is ticked.',{play:1,meter:1})}
-      if(!heard&&el>90)fin(false);
-    },500);
-  });
-  const got=n;cleanup();
-  if(cancelled){$('#lbar').hidden=true;return}
-  if(!ok&&got<sr*10){lbarShow('Didn’t hear enough of the song','Only '+Math.round(got/sr)+' s of sound came through. Start the song and try again.',{err:1,close:1});return}
-  lbarShow('Analysing…','Working out the tempo and key.');
-  await new Promise(r=>setTimeout(r,40));
-  const msg=finishAnalysis(s,analyzeSamples(buf.subarray(0,got),sr),'tab');
-  if(msg)lbarShow('Done',esc(msg)+' — applied in the Tempo &amp; key panel. Doesn’t sound right? Try the suggestions there.',{close:1,auto:9000});
-  else lbarShow('Couldn’t tell','There wasn’t enough clear music to analyse. Try again during a louder section.',{err:1,close:1});
-}
-async function attachAudio(file){
+async function analyseFile(file){
   const s=cur;if(!s)return;
   setProg('Reading audio file…');
   try{
-    await dbSet('audio:'+s.id,file);s.hasAudio=true;save();
-    await initPlayer(s);
     const Ctx=window.AudioContext||window.webkitAudioContext,ctx=new Ctx();
     let buf;
     try{buf=await ctx.decodeAudioData(await file.arrayBuffer())}finally{try{ctx.close()}catch(e){}}
@@ -1082,71 +958,6 @@ async function attachAudio(file){
   }catch(e){setProg('');toast('Couldn’t read that audio file')}
 }
 
-/* ---------- player (YouTube stays visible; or your own audio file) ---------- */
-let PL=null,plTimer=null,loopA=null,loopB=null,seeking=false,ytReady=null;
-const fmt=t=>{t=Math.max(0,t||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')};
-function loadYT(){
-  if(window.YT&&YT.Player)return Promise.resolve();
-  if(ytReady)return ytReady;
-  ytReady=new Promise((res,rej)=>{
-    window.onYouTubeIframeAPIReady=res;
-    const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';sc.onerror=()=>rej(new Error('yt'));
-    document.head.appendChild(sc);setTimeout(()=>rej(new Error('timeout')),8000);
-  });
-  return ytReady;
-}
-function destroyPlayer(){
-  clearInterval(plTimer);plTimer=null;
-  if(PL){try{PL.destroy()}catch(e){}PL=null}
-  loopA=loopB=null;
-}
-function tickPlayer(){
-  if(!PL||!$('#pPlay'))return;
-  const t=PL.time(),d=PL.dur();
-  if(loopA!=null&&loopB!=null&&loopB>loopA&&PL.isPlaying()&&t>=loopB)PL.seek(loopA);
-  $('#pPlay').textContent=PL.isPlaying()?'❚❚':'▶';
-  $('#pTime').textContent=fmt(t)+' / '+fmt(d);
-  if(!seeking&&d)$('#pSeek').value=Math.round(t/d*1000);
-}
-async function initPlayer(s){
-  destroyPlayer();
-  const box=$('#ytbox');if(!box)return;
-  $('#pTime').textContent='0:00 / 0:00';$('#pSeek').value=0;$('#pPlay').textContent='▶';
-  const blob=s.hasAudio?await dbGet('audio:'+s.id):null;
-  if(cur!==s)return;
-  $('#audX').hidden=!blob;
-  if(blob){
-    box.hidden=true;box.innerHTML='';$('#pinfo').textContent='your audio file';
-    const a=new Audio();a.src=URL.createObjectURL(blob);a.preload='auto';
-    PL={kind:'file',play:()=>a.play(),pause:()=>a.pause(),seek:t=>{a.currentTime=t},time:()=>a.currentTime||0,dur:()=>a.duration||0,
-      rate:r=>{a.playbackRate=r},isPlaying:()=>!a.paused&&!a.ended,destroy:()=>{a.pause();URL.revokeObjectURL(a.src);a.removeAttribute('src')}};
-  }else{
-    box.hidden=false;$('#pinfo').textContent='YouTube';
-    box.innerHTML='<div id="ytp"></div>';
-    try{
-      await loadYT();if(cur!==s)return;
-      const p=await new Promise((res,rej)=>{
-        const vars={playsinline:1,rel:0};
-        if(/^https?:$/.test(location.protocol))vars.origin=location.origin;
-        const pp=new YT.Player('ytp',{width:'100%',height:'100%',videoId:s.vid,playerVars:vars,
-          events:{onReady:()=>res(pp),onError:()=>toast('YouTube won’t play this video here — use “Open on YouTube”')}});
-        setTimeout(()=>rej(new Error('timeout')),8000);
-      });
-      if(cur!==s){try{p.destroy()}catch(e){}return}
-      PL={kind:'yt',play:()=>p.playVideo(),pause:()=>p.pauseVideo(),seek:t=>p.seekTo(t,true),time:()=>p.getCurrentTime()||0,dur:()=>p.getDuration()||0,
-        rate:r=>p.setPlaybackRate(r),isPlaying:()=>p.getPlayerState()===1,destroy:()=>p.destroy()};
-    }catch(e){
-      if(cur!==s)return;
-      box.innerHTML=`<iframe src="https://www.youtube.com/embed/${esc(s.vid)}" allow="encrypted-media;picture-in-picture;fullscreen" allowfullscreen></iframe>`;
-      $('#pinfo').textContent='YouTube (controls unavailable)';
-    }
-  }
-  if(PL){PL.rate(+$('#pRate').value);plTimer=setInterval(tickPlayer,200)}
-  $('#pPlay').disabled=!PL;
-}
-function updLoop(){
-  $('#pLoop').textContent=loopA==null?'':loopB==null?'A '+fmt(loopA)+' → set end':'A '+fmt(loopA)+' – B '+fmt(loopB);
-}
 function nameOf(s){return(String(s.artist||'').trim()+' - '+String(s.title||'').trim()).replace(/^ - | - $/g,'')}
 function searchQ(s){
   const t=String(s.title||'').replace(/\s*[\(\[][^)\]]*[\)\]]/g,'').trim(),a=String(s.artist||'').replace(/\s*-\s*topic$/i,'').trim();
@@ -1166,20 +977,9 @@ function bindDet(s){
   // tempo helpers in the drum panel
   $('#bH').onclick=()=>setSongBpm(s,s.bpm/2,s.bpmSrc&&s.bpmSrc!=='default'?s.bpmSrc:'manual');
   $('#bD').onclick=()=>setSongBpm(s,s.bpm*2,s.bpmSrc&&s.bpmSrc!=='default'?s.bpmSrc:'manual');
-  // player
-  $('#pPlay').onclick=()=>{if(PL)PL.isPlaying()?PL.pause():PL.play()};
-  $('#pSeek').addEventListener('input',()=>{seeking=true});
-  $('#pSeek').addEventListener('change',e=>{if(PL&&PL.dur())PL.seek(PL.dur()*e.target.value/1000);seeking=false});
-  $('#pRate').onchange=e=>{if(PL)PL.rate(+e.target.value)};
-  $('#pA').onclick=()=>{if(PL){loopA=PL.time();loopB=null;updLoop()}};
-  $('#pB').onclick=()=>{if(PL&&loopA!=null){if(PL.time()>loopA+.5){loopB=PL.time();updLoop()}else toast('Set the loop end after the start')}};
-  $('#pClr').onclick=()=>{loopA=loopB=null;updLoop()};
-  $('#audf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)attachAudio(f)};
-  $('#audX').onclick=async()=>{await dbDel('audio:'+s.id);s.hasAudio=false;save();initPlayer(s)};
   // name + lookup helpers
   $('#cpName').onclick=()=>copyText(nameOf(s));
   $('#tkCopy').onclick=()=>copyText(nameOf(s));
-  $('#tkTune').onclick=()=>window.open('https://tunebat.com/Search?q='+encodeURIComponent(searchQ(s)),'_blank','noopener');
   $('#tkWeb').onclick=()=>window.open('https://www.google.com/search?q='+encodeURIComponent(searchQ(s)+' key bpm'),'_blank','noopener');
   const apply=()=>{
     const bpm=parseFloat($('#mBpm').value),kt=$('#mKey').value.trim();
@@ -1193,9 +993,9 @@ function bindDet(s){
   };
   $('#mApply').onclick=apply;
   ['#mBpm','#mKey'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')apply()}));
-  // detect
-  $('#tkListen').onclick=listenAnalyze;
+  // detect from a file
   $('#tkFile').onclick=()=>$('#audf').click();
+  $('#audf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)analyseFile(f)};
   $('#tkCfg').onclick=openSettings;
   $('#tkLookup').onclick=async()=>{
     if(!CFG.bpmKey){openSettings();return}
@@ -1203,7 +1003,7 @@ function bindDet(s){
     const ok=await lookupSong(s,false);setProg('');
     if(ok)toast('Found tempo and key online');
   };
-  renderTK();updLoop();initPlayer(s);
+  renderTK();
 }
 
 /* ---------- drone ---------- */
@@ -1507,12 +1307,11 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closeSong()});
 (async()=>{
   const cfg=await dbGet('cfg');if(cfg&&typeof cfg==='object')CFG=Object.assign(CFG,cfg);
   $('#cfgb').onclick=openSettings;
-  $('#lbCancel').onclick=()=>{if(abortListen)abortListen();else $('#lbar').hidden=true};
-  $('#lbPlay').onclick=()=>{if(PL)try{PL.play()}catch(e){}};
   const saved=await dbGet('state');
   if(saved&&Array.isArray(saved.songs))S=saved;
   S.songs.forEach(s=>{
     s.bpmSrc=s.bpmSrc||'default';s.keySrc=s.keySrc||'default';
+    if(s.hasAudio){dbDel('audio:'+s.id);s.hasAudio=false}
     s.tabImgs=s.tabImgs||[];s.grid=s.grid||clonePreset('rock');if(!SCALES[s.scale])s.scale='minpent';
     s.drone=Object.assign({note:null,oct:2,mode:'fifth',tone:'warm',vol:.5},s.drone||{});
     if(!s.tab||!Array.isArray(s.tab.m)){
