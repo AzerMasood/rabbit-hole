@@ -44,6 +44,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc)}
 .detail{position:fixed;inset:0;background:#000;overflow:auto;z-index:10}
 .dtop{position:sticky;top:0;z-index:5;background:#000;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 20px}
 .dtop input.t{font-weight:700;font-size:16px;width:min(340px,40vw)}
+.bpmcredit{text-align:center;font-size:12px;color:#777;padding:18px 0 28px}
+.bpmcredit a{color:#9a9a9a}
 .wrap{max-width:1180px;margin:0 auto;padding:16px 20px 60px}
 .panel{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:16px;background:#040404}
 .panel h2{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:1.4px;color:#9b9b9b;font-weight:600;display:flex;justify-content:space-between;align-items:center}
@@ -139,6 +141,7 @@ iframe.yt{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;margin-top:12
   <input type="file" id="rsf" accept="application/json" hidden>
 </header>
 <main id="board" class="board"></main>
+<footer class="bpmcredit">BPM &amp; key data powered by <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM.com</a></footer>
 <div id="detail" class="detail" hidden></div>
 <div id="toast"></div>
 
@@ -1041,6 +1044,5 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closeSong()});
   wireAdd();renderBoard();
 })();
 </script>
-<footer style="text-align:center;font-size:12px;opacity:.7;padding:16px 8px;">Song data by <a href="https://getsongbpm.com" target="_blank" rel="noopener" style="color:inherit;">GetSongBPM</a></footer>
 </body>
 </html>
