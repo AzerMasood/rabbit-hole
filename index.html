@@ -68,6 +68,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc)}
 .detl{border:1px solid #2a2a2a;border-radius:20px;padding:1px 9px;font-size:11.5px;color:#aaa;white-space:nowrap}
 .detl.ok{border-color:#6b4a00;color:#ffb84d}
 .detl:empty{display:none}
+.detw{font-size:11.5px;color:#ffb84d;opacity:.85}
+.detw:empty{display:none}
 .grid{display:grid;grid-template-columns:50px repeat(16,minmax(0,1fr));gap:4px;margin-top:12px;align-items:center}
 .grid .lb{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.8px}
 .step{height:24px;padding:0;border-radius:4px;background:#0f0f0f;border:1px solid #1f1f1f}
@@ -326,11 +328,14 @@ function detLabel(s,which){
   if(which==='b')return d.bpm&&s.bpm===d.bpm?'detected – check by ear':'';
   return d.key!=null&&s.root===d.key&&s.scale===(d.mode?'major':'minor')?'detected – check by ear':'';
 }
+function gKeyUrl(s){const a=String(s.artist||'').trim();let t=String(s.title||'').replace(/\s*[\(\[][^)\]]*[\)\]]/g,'').trim();if(a&&t.toLowerCase().startsWith(a.toLowerCase())){const r=t.slice(a.length).replace(/^\s*[:\-–—|]\s*/,'');if(r&&r!==t.slice(a.length))t=r}if(/^["“].*["”]$/.test(t))t=t.slice(1,-1);return'https://www.google.com/search?q='+encodeURIComponent((t+' '+a).trim()+' key')}
 function updDet(){
   const s=cur;if(!s)return;
   const src=s.det&&s.det.st==='ok'?'From '+(s.det.src==='reccobeats'?'ReccoBeats':'Deezer preview analysis')+(s.det.match?': '+s.det.match:''):'';
   for(const[id,w]of[['#detB','b'],['#detK','k']]){const e=$(id);if(!e)continue;const t=detLabel(s,w);e.textContent=t;e.title=src;e.classList.toggle('ok',t.startsWith('detected'))}
   const b=$('#redet');if(b){b.textContent=s.det?'Re-detect':'Detect';b.disabled=detBusy.has(s.id)}
+  const w=$('#detW');if(w)w.textContent=detOk(s)?'Auto-detected results aren’t always accurate — please double-check.':'';
+  const g=$('#gKey');if(g){g.href=gKeyUrl(s);g.onclick=()=>{g.href=gKeyUrl(s)}}
 }
 async function getJ(u){const r=await fetch(u,{signal:AbortSignal.timeout(12000)});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
 function jsonp(url,ms=10000){
@@ -741,6 +746,8 @@ function openSong(id){
         <label>Scale <select id="sscale">${optList(Object.entries(SCALES).map(([k,v])=>[k,v.n]),s.scale)}</select></label>
         <label>Labels <select id="slab">${optList([['int','Intervals'],['note','Notes']],s.label||'int')}</select></label>
         <span class="detl" id="detK"></span>
+        <a class="btn" id="gKey" target="_blank" rel="noopener" href="#" title="Search Google for this song’s key">Check key on Google</a>
+        <span class="detw" id="detW"></span>
       </div>
       <div class="legend" id="sleg"></div>
       <div class="fbwrap" id="fb"></div>
