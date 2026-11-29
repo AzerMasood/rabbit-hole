@@ -107,6 +107,11 @@ a.btn{color:inherit;text-decoration:none}
 .tr::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#5f5f5f}
 .cell{flex:1 1 0;min-width:0;position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:14px;font-weight:700;color:#f2f2f2;user-select:none}
 .cell:hover::after{content:"";position:absolute;inset:2px 3px;background:#ffffff14;border-radius:4px}
+.hint a{color:#8ab4ff}
+.cell.pl{background:rgba(255,190,70,.16)}
+.lp{display:inline-flex;gap:5px;align-items:center;font-size:13px;color:#bbb}
+.smp{display:inline-flex;gap:2px}
+.smp button.x{padding:2px 8px}
 .cell.sel::after{content:"";position:absolute;inset:1px 3px;background:#d08a2e;border-radius:5px}
 .cell .v{position:relative;z-index:1;background:var(--tw);padding:0 3px;line-height:16px;border-radius:3px;white-space:nowrap}
 .cell.sel .v{background:transparent;color:#fff}
@@ -224,7 +229,7 @@ const PRESETS={
   half:{n:'Half-time',k:'x.........x.....',s:'........x.......',h:'x.x.x.x.x.x.x.x.',c:'................'},
   click:{n:'Click only',k:'................',s:'................',h:'................',c:'x...x...x...x...'}
 };
-const clonePreset=k=>{const p=PRESETS[k];return{k:p.k,s:p.s,h:p.h,c:p.c}};
+const clonePreset=k=>{const p=PRESETS[k];return{k:p.k,s:p.s,h:p.h,o:p.o||'.'.repeat(16),c:p.c}};
 
 /* ---------- YouTube ---------- */
 const ytId=u=>{const m=String(u).match(/(?:youtu\.be\/|[?&]v=|shorts\/|embed\/|live\/)([\w-]{11})/);return m?m[1]:null};
@@ -340,24 +345,39 @@ function wireAdd(){
 let ac,master,noiseBuf,playing=false,stp=0,nextT=0,timer=null,vol=.8,cur=null;
 function ensureAC(){
   if(!ac){
-    ac=new(window.AudioContext||window.webkitAudioContext)();
-    master=ac.createGain();master.gain.value=vol;master.connect(ac.destination);
+    const AC=window.AudioContext||window.webkitAudioContext;
+    try{ac=new AC({sampleRate:48000,latencyHint:'interactive'})}catch(e){ac=new AC({latencyHint:'interactive'})}
+    master=ac.createGain();master.gain.value=vol;master.connect(ac.destination);   // clean drum bus (never goes through the amp)
     noiseBuf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);
     const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    buildGuitarBus();loadSamples();restoreIR();if(AMP.on&&AMP.sel)applyAmp();
   }
   if(ac.state==='suspended')ac.resume();
 }
 const env=(g,t,p,d)=>{g.gain.setValueAtTime(p,t);g.gain.exponentialRampToValueAtTime(.001,t+d)};
-function kick(t){const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(42,t+.12);env(g,t,1,.4);o.connect(g).connect(master);o.start(t);o.stop(t+.45)}
+function synthKick(t){const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(42,t+.12);env(g,t,1,.4);o.connect(g).connect(master);o.start(t);o.stop(t+.45)}
 function noise(t,type,f,p,d){const s=ac.createBufferSource();s.buffer=noiseBuf;const fl=ac.createBiquadFilter();fl.type=type;fl.frequency.value=f;const g=ac.createGain();env(g,t,p,d);s.connect(fl).connect(g).connect(master);s.start(t);s.stop(t+d+.02)}
-function snare(t){noise(t,'highpass',1500,.7,.18);const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=190;env(g,t,.5,.1);o.connect(g).connect(master);o.start(t);o.stop(t+.12)}
-function hat(t){noise(t,'highpass',7500,.35,.05)}
+function synthSnare(t){noise(t,'highpass',1500,.7,.18);const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=190;env(g,t,.5,.1);o.connect(g).connect(master);o.start(t);o.stop(t+.12)}
+function synthHat(t){noise(t,'highpass',7500,.35,.05)}
+function synthOpenHat(t){noise(t,'highpass',6500,.3,.28)}
+let ohat_=null;
+function playSmp(k,t,gain){
+  const b=SMP[k]&&SMP[k].buf;if(!b)return null;
+  const s=ac.createBufferSource(),g=ac.createGain();s.buffer=b;g.gain.value=gain;s.connect(g);g.connect(master);s.start(t);
+  return{s,g};
+}
+function chokeOpen(t){if(ohat_){try{ohat_.g.gain.setTargetAtTime(0,t,.008);ohat_.s.stop(t+.08)}catch(e){}ohat_=null}}
+function kick(t){if(!playSmp('kick',t,.95))synthKick(t)}
+function snare(t){if(!playSmp('snare',t,.85))synthSnare(t)}
+function hat(t){chokeOpen(t);if(!playSmp('hat',t,.6))synthHat(t)}
+function ohat(t){chokeOpen(t);const v=playSmp('ohat',t,.6);if(v)ohat_=v;else synthOpenHat(t)}
 function click(t,acc){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=acc?1800:1200;env(g,t,.5,.04);o.connect(g).connect(master);o.start(t);o.stop(t+.06)}
 function playStep(i,t){
   const g=cur.grid;
   if(g.k[i]==='x')kick(t);
   if(g.s[i]==='x')snare(t);
   if(g.h[i]==='x')hat(t);
+  if((g.o||'')[i]==='x')ohat(t);
   if(g.c[i]==='x')click(t,i===0);
   setTimeout(()=>markStep(i),Math.max(0,(t-ac.currentTime)*1000));
 }
@@ -373,7 +393,8 @@ function startDrum(){ensureAC();playing=true;stp=0;nextT=ac.currentTime+.06;sche
 function stopDrum(){playing=false;clearInterval(timer);timer=null;markStep(-1);const b=$('#dPlay');if(b)b.textContent='▶'}
 function renderGrid(){
   const g=$('#grid');
-  const rows=[['k','Kick'],['s','Snare'],['h','Hat'],['c','Click']];
+  const rows=[['k','Kick'],['s','Snare'],['h','Hat'],['o','Open hat'],['c','Click']];
+  if(typeof cur.grid.o!=='string')cur.grid.o='.'.repeat(16);
   g.innerHTML='';
   for(const [r,l] of rows){
     const lb=document.createElement('div');lb.className='lb';lb.textContent=l;g.appendChild(lb);
@@ -552,6 +573,29 @@ function openSong(id){
       </div>
     </section>
 
+    <section class="panel" id="soundsec">
+      <h2>Sound <span id="ampStat" class="ptime"></span></h2>
+      <div class="row">
+        <b class="dl">Amp</b>
+        <button id="ampOn" class="btn">Amp off</button>
+        <select id="ampSel" aria-label="Amp model"></select>
+        <label class="btn">Add .nam…<input id="ampFile" type="file" accept=".nam,.json" multiple hidden></label>
+        <button id="ampDel">Remove</button>
+        <label>Mix <input id="ampMix" type="range" min="0" max="1" step=".05" style="width:90px"></label>
+        <label>Drive <input id="ampDrive" type="range" min="0.2" max="2" step=".05" style="width:90px"></label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <b class="dl">Cab IR</b>
+        <label class="btn">Load .wav…<input id="irFile" type="file" accept="audio/*,.wav" hidden></label>
+        <button id="irClr">Clear</button><span id="irName" class="ptime"></span>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <b class="dl">Drums</b><span id="smpRow" class="row"></span>
+        <input id="smpFile" type="file" accept="audio/*,.wav" hidden>
+      </div>
+      <p class="hint" style="margin:10px 0 0">The amp runs on your computer and shapes the drone and tab playback; drums always stay clean. Amp models stay in this browser only. Download free models from <a href="https://www.tone3000.com" target="_blank" rel="noopener">TONE3000</a> and add them here (amp modeling powered by TONE3000 and Neural Amp Modeler).</p>
+    </section>
+
     <section class="panel">
       <h2>Find the tabs</h2>
       <div class="row">
@@ -570,6 +614,8 @@ function openSong(id){
         <button id="tbAddCol">+ Column</button><button id="tbDelCol">− Column</button>
         <span class="sep"></span>
         <button id="tbUndo">Undo</button>
+        <span class="sep"></span>
+        <button id="tbPlay" class="btn" title="Play this tab at the song BPM">▶ Play tab</button><label class="lp"><input type="checkbox" id="tbLoop"> Loop</label>
         <span class="sep"></span>
         <button id="tbImport">Paste ASCII tab…</button><button id="tbCopy">Copy as text</button>
       </div>
@@ -608,7 +654,7 @@ function openSong(id){
   bindDetail();
 }
 function closeSong(){
-  stopDrum();stopDrone();destroyPlayer();cur=null;
+  stopDrum();stopDrone();stopTab();destroyPlayer();cur=null;
   const d=$('#detail');d.hidden=true;d.innerHTML='';document.body.style.overflow='';
   renderBoard();
 }
@@ -632,7 +678,7 @@ function bindDetail(){
   const q=()=>encodeURIComponent((s.artist+' '+s.title).trim());
   $('#sSong').onclick=()=>window.open('https://www.songsterr.com/?pattern='+q(),'_blank','noopener');
   $('#sUG').onclick=()=>window.open('https://www.ultimate-guitar.com/search.php?search_type=title&value='+q(),'_blank','noopener');
-  bindSongCard(s);
+  bindSongCard(s);bindSound();bindTabPlay();
   // drone
   $('#drBtn').onclick=()=>droneOn?stopDrone():startDrone();
   $('#drNote').onchange=e=>{s.drone.note=+e.target.value;save();restartDrone()};
@@ -783,7 +829,7 @@ function buildDrone(){
   const out=ac.createGain();
   out.gain.setValueAtTime(.0001,t);
   out.gain.exponentialRampToValueAtTime(Math.max(.0002,d.vol*.5),t+.5);
-  out.connect(ac.destination);
+  out.connect(gIn);
   const stops=[];
   const freqs=DR_MODES[d.mode][1].map(o=>midiHz(base+o));
   const per=1/Math.sqrt(freqs.length);
@@ -1064,13 +1110,217 @@ $('#rsf').onchange=async e=>{
 };
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closeSong()});
 
+/* ---------- sound engine: guitar bus (drone + tabs) → optional NAM amp, clean drum bus, tab playback ---------- */
+let gIn,gDry,gWet,gOut,gAmpPre,gAmpPost,gLim,irConv=null,ampEng=null,ampNode=null,namMod=null,ampTok=0;
+const AMP={on:false,mix:1,drive:1,sel:null,list:[],live:false,irName:'',status:''};
+// Where the amp library is loaded from, tried in order. Drop the npm package's dist folder in ./vendor/nam/ to host it yourself.
+const NAM_URLS=['./vendor/nam/engine/index.js','./vendor/nam/engine.js',
+  'https://cdn.jsdelivr.net/npm/neural-amp-modeler-wasm@3.3.0/dist/engine/index.js',
+  'https://cdn.jsdelivr.net/npm/neural-amp-modeler-wasm@3.3.0/dist/engine.js'];
+function setAmpStatus(s){AMP.status=s;const e=$('#ampStat');if(e)e.textContent=s}
+function buildGuitarBus(){
+  gIn=ac.createGain();gDry=ac.createGain();gWet=ac.createGain();gOut=ac.createGain();
+  gAmpPre=ac.createGain();gAmpPost=ac.createGain();gAmpPost.gain.value=.8;
+  gLim=ac.createDynamicsCompressor();
+  gLim.threshold.value=-8;gLim.knee.value=6;gLim.ratio.value=20;gLim.attack.value=.003;gLim.release.value=.2;   // safety limiter so loud amp models don't clip
+  gIn.connect(gDry);gDry.connect(gOut);
+  gIn.connect(gAmpPre);gAmpPost.connect(gWet);gWet.connect(gOut);
+  gOut.connect(gLim);gLim.connect(ac.destination);
+  wireAmp();applyMix();
+}
+function wireAmp(){
+  try{gAmpPre.disconnect()}catch(e){}
+  if(ampNode){try{ampNode.disconnect()}catch(e){}}
+  if(irConv){try{irConv.disconnect()}catch(e){}}
+  let tail=gAmpPre;
+  if(ampNode){tail.connect(ampNode);tail=ampNode}
+  if(irConv){tail.connect(irConv);tail=irConv}
+  tail.connect(gAmpPost);
+}
+function applyMix(){
+  if(!gIn)return;
+  const live=AMP.on&&AMP.live;
+  gWet.gain.value=live?AMP.mix:0;gDry.gain.value=live?1-AMP.mix:1;
+  gAmpPre.gain.value=AMP.drive*.35;
+}
+async function loadNamLib(){
+  if(namMod)return namMod;
+  const urls=window.RH_NAM_URLS||NAM_URLS;let last;
+  for(const u of urls){try{const m=await import(u);if(m&&m.NamEngine){namMod=m;return m}}catch(e){last=e}}
+  throw last||new Error('amp engine not found');
+}
+async function applyAmp(){
+  const tok=++ampTok;AMP.live=false;applyMix();
+  if(!AMP.on){setAmpStatus('Amp off — playing dry');return}
+  if(!AMP.sel){setAmpStatus('Add a .nam model to use the amp');return}
+  ensureAC();setAmpStatus('Loading amp…');
+  try{
+    const m=await loadNamLib();if(tok!==ampTok)return;
+    if(!ampEng)ampEng=await m.NamEngine.attach(ac);
+    if(!ampNode){ampNode=await ampEng.createNode();wireAmp()}
+    const txt=await dbGet('amp:'+AMP.sel);if(!txt)throw new Error('model file is missing — add it again');
+    await ampNode.loadModel(typeof txt==='string'?JSON.parse(txt):txt,{});
+    if(tok!==ampTok)return;
+    AMP.live=true;applyMix();
+    const a=AMP.list.find(x=>x.id===AMP.sel);setAmpStatus('Amp: '+(a?a.name:'loaded'));
+  }catch(e){
+    console.error('amp',e);if(tok!==ampTok)return;
+    AMP.live=false;applyMix();
+    setAmpStatus('Couldn’t load the amp ('+String(e&&e.message||e).slice(0,90)+') — playing dry');
+  }
+}
+async function loadSoundPrefs(){
+  const c=await dbGet('soundcfg');
+  if(c&&typeof c==='object'){AMP.on=!!c.on;AMP.mix=+c.mix>=0?+c.mix:1;AMP.drive=+c.drive>0?+c.drive:1;AMP.sel=c.sel||null;AMP.list=Array.isArray(c.list)?c.list:[]}
+  const ir=await dbGet('ir');if(ir&&ir.name)AMP.irName=ir.name;
+}
+const saveSound=()=>dbSet('soundcfg',{on:AMP.on,mix:AMP.mix,drive:AMP.drive,sel:AMP.sel,list:AMP.list});
+async function restoreIR(){
+  const r=await dbGet('ir');if(!r||!r.buf)return;
+  try{irConv=ac.createConvolver();irConv.normalize=true;irConv.buffer=await ac.decodeAudioData(r.buf.slice(0));wireAmp()}catch(e){irConv=null}
+}
+async function setIR(file){
+  ensureAC();
+  try{
+    const ab=await file.arrayBuffer(),buf=await ac.decodeAudioData(ab.slice(0));
+    irConv=ac.createConvolver();irConv.normalize=true;irConv.buffer=buf;wireAmp();
+    AMP.irName=file.name;await dbSet('ir',{name:file.name,buf:ab});toast('Cab IR loaded');
+  }catch(e){toast('Couldn’t read that audio file')}
+  renderSound();
+}
+async function clearIR(){irConv=null;AMP.irName='';wireAmp();await dbDel('ir');renderSound()}
+
+/* drum samples: samples/kick.wav etc. in the repo, or files you load here (kept in this browser); built-in synth drums otherwise */
+const SMP={kick:{url:'samples/kick.wav',label:'Kick',buf:null,name:''},snare:{url:'samples/snare.wav',label:'Snare',buf:null,name:''},
+  hat:{url:'samples/hat.wav',label:'Hat',buf:null,name:''},ohat:{url:'samples/openhat.wav',label:'Open hat',buf:null,name:''}};
+async function loadSample(k){
+  const S_=SMP[k];S_.buf=null;S_.name='';S_.user=false;
+  try{
+    const rec=await dbGet('smp:'+k);let ab=null;
+    if(rec&&rec.buf){ab=rec.buf.slice(0);S_.name=rec.name;S_.user=true}
+    else{const r=await fetch(S_.url);if(r.ok){ab=await r.arrayBuffer();S_.name=S_.url.split('/').pop()}}
+    if(ab)S_.buf=await ac.decodeAudioData(ab);
+  }catch(e){S_.buf=null;S_.name=''}
+}
+async function loadSamples(){await Promise.all(Object.keys(SMP).map(loadSample));renderSound()}
+async function setSample(k,file){
+  ensureAC();
+  try{
+    const ab=await file.arrayBuffer();await ac.decodeAudioData(ab.slice(0));
+    await dbSet('smp:'+k,{name:file.name,buf:ab});await loadSample(k);toast(SMP[k].label+': '+file.name);
+  }catch(e){toast('Couldn’t read that audio file')}
+  renderSound();
+}
+async function resetSample(k){await dbDel('smp:'+k);if(ac)await loadSample(k);renderSound()}
+
+function renderSound(){
+  const sel=$('#ampSel');if(!sel)return;
+  sel.innerHTML=AMP.list.length?AMP.list.map(a=>'<option value="'+esc(a.id)+'"'+(a.id===AMP.sel?' selected':'')+'>'+esc(a.name)+'</option>').join(''):'<option value="">No models yet</option>';
+  const b=$('#ampOn');b.textContent=AMP.on?'Amp on':'Amp off';b.classList.toggle('on',AMP.on);
+  $('#ampMix').value=AMP.mix;$('#ampDrive').value=AMP.drive;
+  $('#irName').textContent=AMP.irName||'none';
+  $('#smpRow').innerHTML=Object.entries(SMP).map(([k,v])=>'<span class="smp"><button data-k="'+k+'" title="Load your own sample">'+v.label+': '+esc(v.buf?v.name:'built-in')+'</button>'+(v.user&&v.buf?'<button class="x" data-r="'+k+'" title="Back to default">✕</button>':'')+'</span>').join('');
+  setAmpStatus(AMP.status||(AMP.on?'Amp ready — loads when you press play':'Amp off — playing dry'));
+}
+let smpSlot=null;
+function bindSound(){
+  renderSound();
+  $('#ampOn').onclick=()=>{AMP.on=!AMP.on;saveSound();renderSound();if(AMP.on){ensureAC();applyAmp()}else{ampTok++;AMP.live=false;applyMix();setAmpStatus('Amp off — playing dry')}};
+  $('#ampSel').onchange=e=>{AMP.sel=e.target.value||null;saveSound();if(AMP.on)applyAmp()};
+  $('#ampMix').oninput=e=>{AMP.mix=+e.target.value;applyMix();saveSound()};
+  $('#ampDrive').oninput=e=>{AMP.drive=+e.target.value;applyMix();saveSound()};
+  $('#ampFile').onchange=async e=>{
+    const files=[...e.target.files];e.target.value='';let added=0;
+    for(const f of files){
+      try{
+        const txt=await f.text(),j=JSON.parse(txt);
+        if(!j||typeof j!=='object'||!(j.architecture||j.weights))throw new Error('not a NAM file');
+        const id=uid();await dbSet('amp:'+id,txt);AMP.list.push({id,name:f.name.replace(/\.(nam|json)$/i,'')});AMP.sel=id;added++;
+      }catch(err){toast('“'+f.name+'” isn’t a .nam model')}
+    }
+    if(added){AMP.on=true;saveSound();renderSound();ensureAC();applyAmp()}
+  };
+  $('#ampDel').onclick=async()=>{
+    if(!AMP.sel)return;const id=AMP.sel;
+    AMP.list=AMP.list.filter(a=>a.id!==id);AMP.sel=AMP.list.length?AMP.list[0].id:null;await dbDel('amp:'+id);
+    saveSound();renderSound();if(AMP.on)applyAmp();
+  };
+  $('#irFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)setIR(f)};
+  $('#irClr').onclick=clearIR;
+  $('#smpRow').onclick=e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.r){resetSample(b.dataset.r);return}
+    smpSlot=b.dataset.k;$('#smpFile').click();
+  };
+  $('#smpFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f&&smpSlot)setSample(smpSlot,f)};
+  if(ac&&!Object.values(SMP).some(v=>v.buf))loadSamples();
+}
+
+/* tab playback */
+const TAB_OPEN=[64,59,55,50,45,40];   // string rows top→bottom: high e … low E (standard tuning)
+const TP={on:false,timer:null,m:0,c:0,nextT:0,ending:false,endAt:0},strVoice=[];
+function tabMeasDur(){const[a,b]=String(cur.tab.ts||'4/4').split('/').map(Number);return(a*4/(b||4))*(60/cur.bpm)}
+function pluck(f,t,len,vel,si){
+  const o1=ac.createOscillator(),o2=ac.createOscillator(),lp=ac.createBiquadFilter(),g=ac.createGain();
+  o1.type='sawtooth';o2.type='triangle';o1.frequency.value=f;o2.frequency.value=f;o2.detune.value=5;
+  lp.type='lowpass';lp.Q.value=.8;
+  lp.frequency.setValueAtTime(Math.min(9000,f*9),t);lp.frequency.exponentialRampToValueAtTime(Math.max(260,f*1.6),t+len*.6);
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vel*.3,t+.004);g.gain.exponentialRampToValueAtTime(.0008,t+len);
+  o1.connect(lp);o2.connect(lp);lp.connect(g);g.connect(gIn);
+  o1.start(t);o2.start(t);o1.stop(t+len+.05);o2.stop(t+len+.05);
+  const prev=strVoice[si];if(prev){try{prev.gain.cancelScheduledValues(t);prev.gain.setTargetAtTime(0,t,.012)}catch(e){}}
+  strVoice[si]={gain:g.gain};
+}
+function playCol(col,t,dur){
+  const notes=[];
+  col.forEach((v,si)=>{const m=String(v||'').match(/\d+/);if(m)notes.push([si,+m[0],false]);else if(/x/i.test(v||''))notes.push([si,0,true])});
+  const vel=.9/Math.sqrt(Math.max(1,notes.length)),len=Math.max(.9,dur*3);
+  notes.forEach(([si,fret,mute])=>{const f=midiHz(TAB_OPEN[si]+fret);pluck(f,t,mute?.06:len,mute?vel*.7:vel,si)});
+}
+function markTab(m,c){
+  document.querySelectorAll('.cell.pl').forEach(n=>n.classList.remove('pl'));
+  if(!TP.on)return;
+  document.querySelectorAll('.cell[data-m="'+m+'"][data-c="'+c+'"]').forEach(n=>n.classList.add('pl'));
+}
+function tabSched(){
+  if(!TP.on||!cur){stopTab();return}
+  if(TP.ending){if(ac.currentTime>=TP.endAt)stopTab();return}
+  const t=cur.tab;
+  while(TP.nextT<ac.currentTime+.12){
+    const ms=t.m[TP.m];if(!ms){TP.ending=true;TP.endAt=TP.nextT;return}
+    const dur=tabMeasDur()/ms.c.length,mm=TP.m,cc=TP.c;
+    playCol(ms.c[cc],TP.nextT,dur);
+    setTimeout(()=>markTab(mm,cc),Math.max(0,(TP.nextT-ac.currentTime)*1000));
+    TP.nextT+=dur;
+    if(++TP.c>=ms.c.length){
+      TP.c=0;TP.m++;
+      if(TP.m>=t.m.length){if($('#tbLoop')&&$('#tbLoop').checked)TP.m=0;else{TP.ending=true;TP.endAt=TP.nextT+.6;return}}
+    }
+  }
+}
+function startTab(){
+  if(!cur)return;ensureAC();stopTab();
+  TP.on=true;TP.m=0;TP.c=0;TP.ending=false;
+  let t0=ac.currentTime+.08;
+  if(playing){const step=60/cur.bpm/4;t0=nextT+((16-stp)%16)*step}   // start on the drum machine's next bar
+  TP.nextT=t0;tabSched();TP.timer=setInterval(tabSched,25);
+  const b=$('#tbPlay');if(b){b.textContent='■ Stop';b.classList.add('on')}
+}
+function stopTab(){
+  if(!TP.on&&!TP.timer)return;
+  TP.on=false;clearInterval(TP.timer);TP.timer=null;markTab(-1,-1);
+  const b=$('#tbPlay');if(b){b.textContent='▶ Play tab';b.classList.remove('on')}
+}
+function bindTabPlay(){$('#tbPlay').onclick=()=>TP.on?stopTab():startTab()}
+
 /* ---------- boot ---------- */
 (async()=>{
   const saved=await dbGet('state');
   if(saved&&Array.isArray(saved.songs))S=saved;
+  await loadSoundPrefs();
   S.songs.forEach(s=>{
     if(s.hasAudio){dbDel('audio:'+s.id);s.hasAudio=false}
-    s.tabImgs=s.tabImgs||[];s.grid=s.grid||clonePreset('rock');if(!SCALES[s.scale])s.scale='minpent';
+    s.tabImgs=s.tabImgs||[];s.grid=s.grid||clonePreset('rock');if(typeof s.grid.o!=='string')s.grid.o='.'.repeat(16);if(!SCALES[s.scale])s.scale='minpent';
     s.drone=Object.assign({note:null,oct:2,mode:'fifth',tone:'warm',vol:.5},s.drone||{});
     if(!s.tab||!Array.isArray(s.tab.m)){
       let m=[];const old=(s.tabText||'').trim();
