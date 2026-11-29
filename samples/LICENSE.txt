@@ -1,0 +1,20 @@
+Rabbit Hole drum samples
+========================
+
+Source:   Virtuosity Drums, by Versilian Studios LLC and Karoryfer Samples
+          (drummer: Austin McMahon, recorded at Virtuosity Musical Instruments, Boston, MA)
+          https://github.com/sfzinstruments/virtuosity_drums
+          https://versilian-studios.com/virtuosity-drums/
+License:  Creative Commons Zero v1.0 Universal (CC0 1.0) - public domain dedication
+          https://creativecommons.org/publicdomain/zero/1.0/
+          (full text: https://github.com/sfzinstruments/virtuosity_drums/blob/master/LICENSE)
+
+What was done: 49 one-shot hits were picked (several velocity layers and
+round-robins of kick, snare, rimshot, cross-stick, closed/open/pedal hi-hat,
+ride, crash, high tom and low tom). For each hit the kick mic, snare mic and
+overhead mics were summed (like the library's "basic kit" program), trimmed,
+faded out, level-scaled by one shared gain, and encoded as 96 kbps MP3.
+
+File names: <drum>_<velocity layer><round robin>.mp3, e.g. snare_3b.mp3
+(layer 1 = softest). Credit is not required under CC0, but thank you to
+Versilian Studios and Karoryfer Samples for making the kit free.

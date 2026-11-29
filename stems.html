@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rabbit Hole · Beta: extract drums</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%87%3C/text%3E%3C/svg%3E">
+<style>
+:root{--acc:#ff5a36;--line:#1b1b1b;--mut:#8b8b8b}
+*{box-sizing:border-box}
+html,body{margin:0;background:#000;color:#e8e8e8;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,select,input{font:inherit;color:inherit}
+button,.btn{background:#101010;border:1px solid #2a2a2a;border-radius:8px;padding:7px 12px;cursor:pointer;display:inline-block;color:inherit;text-decoration:none}
+button:hover,.btn:hover{border-color:#555;background:#181818}
+button:disabled{opacity:.45;cursor:default}
+input{background:#0a0a0a;border:1px solid #2a2a2a;border-radius:8px;padding:7px 10px;outline:none}
+input:focus{border-color:var(--acc)}
+.top{display:flex;align-items:center;gap:10px;padding:12px 20px;border-bottom:1px solid var(--line)}
+.logo{font-size:20px;font-weight:700}.logo small{display:block;font-size:11px;font-weight:400;color:var(--mut)}
+.sp{flex:1}
+.wrap{max-width:900px;margin:0 auto;padding:16px 20px 60px}
+.panel{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:16px;background:#040404}
+.panel h2{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:1.4px;color:#9b9b9b;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.warn{border-color:#6b4a00;background:#0d0800}
+.warn h2{color:#ffb84d}
+.warn ul{margin:6px 0 0;padding-left:18px;color:#d8c9b0}.warn li{margin:3px 0}
+.hint{color:var(--mut);font-size:12.5px}
+.big{font-size:16px;padding:9px 18px;background:var(--acc);border-color:var(--acc);color:#000;font-weight:700}
+.big:hover{background:#ff7a5a}
+.res{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.res .r{display:flex;gap:10px;align-items:center;padding:6px;border:1px solid #1c1c1c;border-radius:10px;cursor:pointer}
+.res .r:hover{border-color:#444}.res .r.sel{border-color:var(--acc)}
+.res img{width:44px;height:44px;border-radius:6px;background:#111}
+.res b{display:block;font-weight:600}.res span{color:var(--mut);font-size:12.5px}
+.bar{height:10px;border-radius:6px;background:#111;border:1px solid #222;overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+.mono{font:13px ui-monospace,Menlo,Consolas,monospace;color:#aaa}
+.stem{border:1px solid #1c1c1c;border-radius:10px;padding:10px 12px;margin-top:10px}
+.stem b{display:block;margin-bottom:6px}
+audio{width:100%}
+.alert{color:#ff8f70}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo">🐇 Rabbit Hole<small>beta: extract the drum track</small></div>
+  <div class="sp"></div>
+  <a class="btn" href="index.html">← Back to Rabbit Hole</a>
+</header>
+<div class="wrap">
+  <section class="panel warn">
+    <h2>⚠ Experimental · laptop or desktop only</h2>
+    <ul>
+      <li>The first run downloads an AI model of about <b>172 MB</b>. It's kept in this browser afterwards.</li>
+      <li>It needs about <b>3 GB of free memory</b>. On a normal laptop it takes roughly <b>1–3× the length of the song</b> (faster on computers with WebGPU). Phones and tablets will most likely run out of memory.</li>
+      <li>The page may feel frozen while a section is being processed. Leave the tab open until it finishes.</li>
+      <li>Everything runs on your computer. The audio is never uploaded.</li>
+      <li>Use audio you own (an MP3 you bought or ripped), or Deezer's free 30-second preview. YouTube links aren't supported; YouTube doesn't allow downloading its audio.</li>
+    </ul>
+    <p class="hint alert" id="devWarn" hidden></p>
+  </section>
+
+  <section class="panel">
+    <h2>1 · Pick the audio</h2>
+    <div class="row">
+      <label class="btn">Choose an audio file…<input type="file" id="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg" hidden></label>
+      <span class="hint">or</span>
+      <input id="q" placeholder="Search Deezer for a 30-second preview" style="flex:1;min-width:220px">
+      <button id="qb">Search</button>
+    </div>
+    <div class="res" id="res"></div>
+    <p class="mono" id="src" style="margin:10px 0 0">No audio chosen yet.</p>
+  </section>
+
+  <section class="panel">
+    <h2>2 · Extract</h2>
+    <div class="row">
+      <button id="go" class="big" disabled>Extract drums</button>
+      <span class="mono" id="stat"></span>
+    </div>
+    <div class="bar"><i id="prog"></i></div>
+    <p class="hint" id="eng" style="margin:0"></p>
+  </section>
+
+  <section class="panel" id="out" hidden>
+    <h2>3 · Listen</h2>
+    <div class="stem"><b>🥁 Drums only</b><audio id="aDr" controls loop></audio><div class="row" style="margin-top:6px"><a class="btn" id="dlDr" download="drums.wav">Download drums (WAV)</a></div></div>
+    <div class="stem"><b>🎸 Everything except drums</b><audio id="aNo" controls loop></audio><div class="row" style="margin-top:6px"><a class="btn" id="dlNo" download="no-drums.wav">Download (WAV)</a></div></div>
+    <p class="hint" style="margin:10px 0 0">Downloads are for your own practice only; don't share stems of songs you don't own the rights to.</p>
+  </section>
+
+  <section class="panel">
+    <h2>About</h2>
+    <p class="hint" style="margin:0">Separation uses Meta's HTDemucs model through <a class="btn" style="padding:1px 6px" href="https://github.com/timcsy/demucs-web" target="_blank" rel="noopener">demucs-web</a> (MIT) and ONNX Runtime Web (MIT), loaded from jsDelivr; the model file is served by Hugging Face. Quality varies: expect some bleed from cymbals, guitars and vocals.</p>
+    <div class="row" style="margin-top:10px"><button id="clr">Delete the downloaded model</button><span class="mono" id="cst"></span></div>
+  </section>
+</div>
+<script type="module">
+const $=s=>document.querySelector(s);
+const ORT_URL='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs';
+const DEMUCS_URL='https://cdn.jsdelivr.net/npm/demucs-web@1.0.2/src/index.js';
+const MODEL_URL='https://huggingface.co/timcsy/demucs-web-onnx/resolve/main/htdemucs_embedded.onnx';
+const CACHE='rh-demucs-v1',CKEY='/rabbit-hole/demucs/htdemucs_embedded.onnx';
+const SR=44100,MAX_SEC=7*60;
+let audio=null,busy=false,urls=[];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const stat=t=>{$('#stat').textContent=t};
+const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+
+// device check
+(()=>{
+  const mob=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent),mem=navigator.deviceMemory;
+  const w=[];if(mob)w.push('This looks like a phone or tablet. It will most likely run out of memory.');
+  if(mem&&mem<8)w.push('This device reports '+mem+' GB of memory or less; it may run out.');
+  if(w.length){$('#devWarn').textContent=w.join(' ');$('#devWarn').hidden=false}
+  (async()=>{let ok=false;try{ok=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}$('#eng').textContent=ok?'WebGPU is available: it will use the faster graphics-card mode.':'No WebGPU here: it will run on the processor (slower).'})();
+})();
+async function cacheInfo(){try{const c=await caches.open(CACHE),r=await c.match(CKEY);$('#cst').textContent=r?'model is downloaded in this browser':'model not downloaded yet'}catch(e){$('#cst').textContent=''}}
+cacheInfo();
+$('#clr').onclick=async()=>{try{await caches.delete(CACHE)}catch(e){}cacheInfo()};
+
+// --- audio sources
+async function decode(ab,label){
+  const ctx=new OfflineAudioContext(2,SR,SR);
+  const b=await ctx.decodeAudioData(ab);
+  let L=b.getChannelData(0),R=b.numberOfChannels>1?b.getChannelData(1):L;
+  let note='';
+  if(b.length>MAX_SEC*SR){L=L.slice(0,MAX_SEC*SR);R=R.slice(0,MAX_SEC*SR);note=' (only the first 7 minutes will be processed)'}
+  else{L=L.slice();R=R.slice()}
+  audio={L,R,label};
+  $('#src').textContent=label+' · '+fmt(L.length/SR)+note;
+  $('#go').disabled=busy;
+}
+$('#file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  stat('Reading the file…');
+  try{await decode(await f.arrayBuffer(),f.name);stat('')}catch(err){stat('');$('#src').textContent='Couldn’t read that file. Try an MP3, M4A or WAV.'}
+};
+function jsonp(url,ms=10000){
+  return new Promise((res,rej)=>{
+    const cb='__dz'+Math.random().toString(36).slice(2),sc=document.createElement('script');
+    const done=(v,e)=>{clearTimeout(t);window[cb]=()=>{};sc.remove();e?rej(e):res(v)};
+    const t=setTimeout(()=>done(null,new Error('timeout')),ms);
+    window[cb]=d=>done(d);sc.onerror=()=>done(null,new Error('jsonp'));
+    sc.src=url+(url.includes('?')?'&':'?')+'output=jsonp&callback='+cb;document.head.appendChild(sc);
+  });
+}
+async function search(){
+  const q=$('#q').value.trim();if(!q)return;
+  if(/youtu\.?be/i.test(q)){$('#res').innerHTML='<span class="hint">YouTube links aren’t supported. Type the song and artist instead.</span>';return}
+  $('#res').innerHTML='<span class="hint">Searching Deezer…</span>';
+  try{
+    const j=await jsonp('https://api.deezer.com/search?limit=6&q='+encodeURIComponent(q));
+    const list=(j&&j.data||[]).filter(x=>x.preview);
+    if(!list.length){$('#res').innerHTML='<span class="hint">No previews found.</span>';return}
+    $('#res').innerHTML=list.map((x,i)=>`<div class="r" data-i="${i}"><img alt="" src="${esc(x.album&&x.album.cover_small)}"><div><b>${esc(x.title)}</b><span>${esc(x.artist&&x.artist.name)} · 30-second preview</span></div></div>`).join('');
+    $('#res').querySelectorAll('.r').forEach(el=>el.onclick=async()=>{
+      $('#res').querySelectorAll('.r').forEach(n=>n.classList.toggle('sel',n===el));
+      const x=list[+el.dataset.i];stat('Downloading the preview…');
+      try{const r=await fetch(x.preview);if(!r.ok)throw new Error(r.status);await decode(await r.arrayBuffer(),x.title+' – '+x.artist.name+' (Deezer preview)');stat('')}
+      catch(e){stat('');$('#src').textContent='Couldn’t download that preview. Try another result.'}
+    });
+  }catch(e){$('#res').innerHTML='<span class="hint">Couldn’t reach Deezer.</span>'}
+}
+$('#qb').onclick=search;$('#q').onkeydown=e=>{if(e.key==='Enter')search()};
+
+// --- model
+async function getModel(){
+  let c=null;try{c=await caches.open(CACHE);const hit=await c.match(CKEY);if(hit){stat('Loading the model from this browser…');return await hit.arrayBuffer()}}catch(e){}
+  const r=await fetch(MODEL_URL);if(!r.ok)throw new Error('model download failed ('+r.status+')');
+  const total=+r.headers.get('content-length')||180534758,rd=r.body.getReader(),parts=[];let got=0;
+  for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;stat('Downloading the model… '+Math.round(got/1e6)+' / '+Math.round(total/1e6)+' MB');$('#prog').style.width=(got/total*30).toFixed(1)+'%'}
+  const buf=new Uint8Array(got);let o=0;for(const p of parts){buf.set(p,o);o+=p.length}
+  try{if(c)await c.put(CKEY,new Response(buf,{headers:{'content-type':'application/octet-stream'}}))}catch(e){}
+  cacheInfo();return buf.buffer;
+}
+function wav(L,R){
+  const n=L.length,b=new ArrayBuffer(44+n*4),v=new DataView(b);
+  const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  ws(0,'RIFF');v.setUint32(4,36+n*4,true);ws(8,'WAVE');ws(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);
+  v.setUint32(24,SR,true);v.setUint32(28,SR*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);ws(36,'data');v.setUint32(40,n*4,true);
+  let o=44;for(let i=0;i<n;i++){v.setInt16(o,Math.max(-1,Math.min(1,L[i]))*32767,true);v.setInt16(o+2,Math.max(-1,Math.min(1,R[i]))*32767,true);o+=4}
+  return new Blob([b],{type:'audio/wav'});
+}
+let proc=null;
+async function getProcessor(){
+  if(proc)return proc;
+  const ort=await import(ORT_URL);const{DemucsProcessor}=await import(DEMUCS_URL);
+  ort.env.wasm.numThreads=self.crossOriginIsolated?Math.min(4,navigator.hardwareConcurrency||2):1;
+  const model=await getModel();
+  stat('Starting the model…');
+  const mk=ep=>{const p=new DemucsProcessor({ort,sessionOptions:{executionProviders:ep},onProgress:x=>{$('#prog').style.width=(30+x*70).toFixed(1)+'%'},onLog:()=>{}});return p.loadModel(model.slice(0)).then(()=>p)};
+  let gpu=null;try{gpu=navigator.gpu&&await navigator.gpu.requestAdapter()}catch(e){}
+  if(gpu){try{proc=await mk(['webgpu']);proc.__ep='WebGPU';return proc}catch(e){console.info('WebGPU not usable here, using the processor')}}
+  proc=await mk(['wasm']);proc.__ep='CPU';return proc;
+}
+$('#go').onclick=async()=>{
+  if(!audio||busy)return;busy=true;$('#go').disabled=true;$('#out').hidden=true;$('#prog').style.width='0';
+  const t0=performance.now();
+  try{
+    const p=await getProcessor();
+    stat('Separating ('+p.__ep+')… this can take a while');$('#eng').textContent='Running on: '+p.__ep;
+    await new Promise(r=>setTimeout(r,50));
+    const r=await p.separate(audio.L,audio.R);
+    const d=r.drums,n=d.left.length,nl=new Float32Array(n),nr=new Float32Array(n);
+    for(const k of['bass','other','vocals']){const s=r[k];for(let i=0;i<n;i++){nl[i]+=s.left[i];nr[i]+=s.right[i]}}
+    urls.forEach(u=>URL.revokeObjectURL(u));
+    const ud=URL.createObjectURL(wav(d.left,d.right)),un=URL.createObjectURL(wav(nl,nr));urls=[ud,un];
+    $('#aDr').src=ud;$('#dlDr').href=ud;$('#aNo').src=un;$('#dlNo').href=un;
+    const base=(audio.label||'song').replace(/\.[a-z0-9]+$/i,'').replace(/[^\w\- ]+/g,'').trim().slice(0,60)||'song';
+    $('#dlDr').download=base+' - drums.wav';$('#dlNo').download=base+' - no drums.wav';
+    $('#out').hidden=false;$('#prog').style.width='100%';
+    stat('Done in '+fmt((performance.now()-t0)/1000)+' for '+fmt(n/SR)+' of audio');
+    window.__stemsDone={sec:(performance.now()-t0)/1000,len:n/SR,ep:p.__ep};
+  }catch(e){console.warn(e);stat('Something went wrong: '+(e&&e.message||e)+'. Close other tabs and try again, or use a shorter clip.');window.__stemsDone={err:String(e&&e.message||e)}}
+  busy=false;$('#go').disabled=!audio;
+};
+</script>
+</body>
+</html>
