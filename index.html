@@ -23,8 +23,18 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc)}
 .col.over{background:#0e0e0e;border-color:var(--c)}
 .chd{display:flex;justify-content:space-between;align-items:center;padding:4px 4px 10px;font-weight:600}
 .chd em{font-style:normal;color:var(--mut);font-weight:400}
-.addf{display:flex;gap:6px;margin-bottom:10px}
+.addf{margin-bottom:10px}
+.addrow{display:flex;gap:6px}
 .addf input{flex:1;min-width:0}
+.sres{margin-top:8px;border:1px solid #222;border-radius:10px;background:#050505;overflow:hidden}
+.sres .sr{display:flex;gap:10px;align-items:center;padding:7px 8px;cursor:pointer;border-bottom:1px solid #151515}
+.sres .sr:hover{background:#111}
+.sres .sr img{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;flex:none;background:#111}
+.sres .sr b{display:block;font-size:13px;line-height:1.25;font-weight:600}
+.sres .sr span{display:block;font-size:12px;color:#8a8a8a;margin-top:2px}
+.sres .sh{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;font-size:12px;color:#8a8a8a}
+.sres .sh button{padding:1px 8px}
+.sres .sm{padding:12px;font-size:13px;color:#999}
 .card{background:#0c0c0c;border:1px solid #212121;border-radius:11px;overflow:hidden;cursor:pointer;margin-bottom:10px;position:relative}
 .card:hover{border-color:#4a4a4a}
 .card.drag{opacity:.35}
@@ -225,7 +235,8 @@ const find=id=>S.songs.find(s=>s.id===id);
 let dragId=null;
 const addForm=document.createElement('div');
 addForm.className='addf';
-addForm.innerHTML='<input id="lnk" placeholder="Paste a YouTube link…" autocomplete="off"><button id="addb">Add</button>';
+addForm.innerHTML='<div class="addrow"><input id="lnk" placeholder="Paste a link or search YouTube…" autocomplete="off"><button id="addb">Add</button></div><div id="sres" class="sres" hidden></div>';
+const YT_KEY='AIzaSyD0k_-IOmPSHifGNWb8_Lz14SDsdMJCBLU'; // restricted to azermasood.github.io and YouTube Data API v3
 
 function days(s){return Math.floor((Date.now()-s.touched)/864e5)}
 function card(s){
@@ -255,7 +266,7 @@ function renderBoard(){
     if(c.id==='want')col.appendChild(addForm);
     const body=document.createElement('div');
     list.forEach(s=>body.appendChild(card(s)));
-    if(!list.length)body.innerHTML='<div class="empty">'+(c.id==='want'?'Paste a link above':'Drag songs here')+'</div>';
+    if(!list.length)body.innerHTML='<div class="empty">'+(c.id==='want'?'Paste a link or search above':'Drag songs here')+'</div>';
     col.appendChild(body);
     col.ondragover=e=>{e.preventDefault();col.classList.add('over')};
     col.ondragleave=e=>{if(!col.contains(e.relatedTarget))col.classList.remove('over')};
@@ -272,11 +283,17 @@ function moveSong(id,status,beforeId){
   if(i>=0)S.songs.splice(i,0,s);else S.songs.push(s);
   save();renderBoard();
 }
-async function addFromLink(url){
+async function addFromLink(url,meta){
   const vid=ytId(url);
   if(!vid){toast('That doesn’t look like a YouTube link');return}
   const s={id:uid(),vid,url:url.trim(),title:'Loading…',artist:'',status:'want',bpm:100,root:9,scale:'minpent',chordRoot:null,chordType:'min',label:'int',tab:blankTab(),tabImgs:[],drone:{note:null,oct:2,mode:'fifth',tone:'warm',vol:.5},grid:clonePreset('rock'),added:Date.now(),touched:Date.now()};
   S.songs.unshift(s);save();renderBoard();
+  if(meta&&meta.title){
+    const t=cleanTitle(meta.title),m=t.split(/\s+[-–—]\s+/);
+    if(m.length>=2){s.artist=m[0].trim();s.title=m.slice(1).join(' - ').trim()}
+    else{s.title=t;s.artist=String(meta.channel||'').replace(/\s*(-\s*Topic|VEVO)$/i,'').trim()}
+    save();renderBoard();return;
+  }
   try{
     const r=await fetch('https://noembed.com/embed?url='+encodeURIComponent('https://www.youtube.com/watch?v='+vid));
     const j=await r.json();
@@ -290,8 +307,30 @@ async function addFromLink(url){
   if(s.title==='Loading…'){s.title='Untitled song';toast('Couldn’t fetch the title — open the card to edit it')}
   save();renderBoard();
 }
+const decodeEnt=t=>{const a=document.createElement('textarea');a.innerHTML=t;return a.value};
+function closeSearch(){const r=$('#sres');if(r){r.hidden=true;r.innerHTML=''}}
+async function ytSearch(q){
+  const r=$('#sres');r.hidden=false;r.innerHTML='<div class="sm">Searching YouTube…</div>';
+  try{
+    const u='https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=6&q='+encodeURIComponent(q)+'&key='+YT_KEY;
+    const res=await fetch(u),j=await res.json();
+    if(!res.ok){r.innerHTML='<div class="sm">Search didn’t work ('+esc((j.error&&j.error.message)||res.status)+'). You can still paste a link.</div>';return}
+    const items=(j.items||[]).filter(i=>i.id&&i.id.videoId);
+    if(!items.length){r.innerHTML='<div class="sm">No results. Try the artist and song name.</div>';return}
+    r.innerHTML='<div class="sh"><span>Click a result to add it</span><button id="sclose">Close</button></div>';
+    items.forEach(i=>{
+      const t=decodeEnt(i.snippet.title),c=decodeEnt(i.snippet.channelTitle);
+      const d=document.createElement('div');d.className='sr';
+      d.innerHTML='<img alt="" src="'+esc(i.snippet.thumbnails&&(i.snippet.thumbnails.medium||i.snippet.thumbnails.default).url||'')+'"><div><b>'+esc(t)+'</b><span>'+esc(c)+'</span></div>';
+      d.onclick=()=>{closeSearch();$('#lnk').value='';addFromLink('https://www.youtube.com/watch?v='+i.id.videoId,{title:t,channel:c})};
+      r.appendChild(d);
+    });
+  }catch(e){r.innerHTML='<div class="sm">Couldn’t reach YouTube search (offline?). You can still paste a link.</div>'}
+}
 function wireAdd(){
-  const go=()=>{const i=$('#lnk');const v=i.value.trim();if(!v)return;i.value='';addFromLink(v)};
+  const go=()=>{const i=$('#lnk');const v=i.value.trim();if(!v)return;
+    if(ytId(v)){i.value='';closeSearch();addFromLink(v)}else ytSearch(v)};
+  addForm.addEventListener('click',e=>{if(e.target.id==='sclose')closeSearch()});
   addForm.addEventListener('click',e=>{if(e.target.id==='addb')go()});
   addForm.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
   addForm.addEventListener('paste',e=>{const t=(e.clipboardData||window.clipboardData).getData('text');if(ytId(t)){e.preventDefault();addFromLink(t)}});
